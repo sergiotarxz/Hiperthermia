@@ -27,6 +27,8 @@ has _guts_device => ( is => 'rw' );
 
 has _tempdir => ( is => 'rw', );
 
+has _obj => (is => 'lazy');
+
 sub _device($self) {
     if ( !defined $self->_guts_device ) {
         $self->_tempdir( Path::Tiny->tempdir );
@@ -59,14 +61,28 @@ sub lf($self) {
     $self->_device->lf;
 }
 
+sub _build__obj($self) {
+    my $obj = Net::Bluetooth->newsocket('RFCOMM');
+    $self->_try_to_connect($obj);
+    return $obj;
+}
+
 sub print($self) {
     $self->_device->print;
     $self->_guts_device(undef);
-    my $obj = Net::Bluetooth->newsocket('RFCOMM');
-    if ( 0 != $obj->connect( $self->address, $self->port ) ) {
-        die 'Unable to connect to bluetooth';
-    }
+    my $obj = $self->_obj;
     my $fh = $obj->perlfh;
     print $fh path( $self->_tempfile )->slurp_raw;
+}
+
+sub _try_to_connect($self, $obj, $retries = 3) {
+    if ( 0 == $obj->connect( $self->address, $self->port ) ) {
+        return;
+    }
+    if ($retries == 0) {
+        die 'Unable to connect to bluetooth';
+    }
+    sleep 1;
+    return $self->_try_to_connect($obj, $retries - 1);
 }
 1;

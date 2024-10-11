@@ -329,7 +329,6 @@ sub print_text( $self, $text, $font_size ) {
             my $scale_h      = $font_size / $ori_height;
             $cr->save;
             $cr->scale( $scale_w, $scale_h );
-            say ((($metrics->get_ascent / 1024 )));
             $cr->set_source_surface(
                 $image,
                 $x / $scale_w,
