@@ -30,7 +30,6 @@ sub image( $self, $image ) {
 
     $new_current->copy( $current_image, 0, 0, 0, 0,
         $current_image->width, $current_image->height);
-    say $current_image->height;
     $new_current->copy( $image, 0, $current_image->height, 0, 0,
         $image->width, $image->height );
     $self->current_image($new_current);
