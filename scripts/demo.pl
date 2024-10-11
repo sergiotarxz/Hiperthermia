@@ -8,10 +8,11 @@ use warnings;
 use Exd::Printer;
 use Exd::DeviceToImage;
 use Exd::DeviceToRawFile;
+use Exd::DeviceToBluetooth;
 use Exd::Utils;
 
 {
-    my $device  = Exd::DeviceToImage->new( output_file => 'a.png' );
+    my $device  = Exd::DeviceToBluetooth->new( address => '5A:4A:AE:8C:E9:D2', port => 1 );
     my $printer = Exd::Printer->new( device => $device );
 
     my $hoz = Exd::Utils::get_gd_image('scripts/hoz.jpg');
