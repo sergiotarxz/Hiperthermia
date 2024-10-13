@@ -27,8 +27,6 @@ has _guts_device => ( is => 'rw' );
 
 has _tempdir => ( is => 'rw', );
 
-has _obj => (is => 'lazy');
-
 sub _device($self) {
     if ( !defined $self->_guts_device ) {
         $self->_tempdir( Path::Tiny->tempdir );
@@ -61,7 +59,7 @@ sub lf($self) {
     $self->_device->lf;
 }
 
-sub _build__obj($self) {
+sub _obj($self) {
     my $obj = Net::Bluetooth->newsocket('RFCOMM');
     $self->_try_to_connect($obj);
     return $obj;
@@ -71,8 +69,10 @@ sub print($self) {
     $self->_device->print;
     $self->_guts_device(undef);
     my $obj = $self->_obj;
+    local $| = 1;
     my $fh = $obj->perlfh;
     print $fh path( $self->_tempfile )->slurp_raw;
+    $fh->flush;
 }
 
 sub _try_to_connect($self, $obj, $retries = 3) {
@@ -84,5 +84,12 @@ sub _try_to_connect($self, $obj, $retries = 3) {
     }
     sleep 1;
     return $self->_try_to_connect($obj, $retries - 1);
+}
+sub serialize($self) {
+    my $hash = {};
+    $hash->{address} = $self->address;
+    $hash->{port} = $self->port;
+    $hash->{type} = 'bluetooth';
+    return $hash;
 }
 1;

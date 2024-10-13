@@ -33,12 +33,18 @@ sub image( $self, $image ) {
     $new_current->copy( $image, 0, $current_image->height, 0, 0,
         $image->width, $image->height );
     $self->current_image($new_current);
-    path($self->output_file)->spew_raw($new_current->png);
 }
 
 sub lf {
 }
 
-sub print {
+sub print($self) {
+    path($self->output_file)->spew_raw($self->current_image->png);
+}
+
+sub serialize($self) {
+    my $hash = {%$self};
+    $hash->{type} = 'image';
+    return $hash;
 }
 1;

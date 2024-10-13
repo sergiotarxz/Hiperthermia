@@ -38,4 +38,11 @@ sub lf($self) {
 sub print($self) {
     $self->_guts_device->printer->print;
 }
+
+sub serialize($self) {
+    my $hash = {%$self};
+    delete $hash->{_guts_device};
+    $hash->{type} = 'file';
+    return $hash;
+}
 1;

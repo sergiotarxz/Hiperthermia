@@ -10,6 +10,7 @@ use Exd::Utils;
 use Encode qw/decode/;
 use Path::Tiny;
 use Pango;
+use Cairo;
 
 has device => (
     is => 'ro',
@@ -81,7 +82,7 @@ sub _split_text_lines( $self, $text, $max_width, $font, $font_size ) {
                 $i++;
                 next;
             }
-            $element = decode 'utf-8', $element;
+            $element = $element;
             push @lines, $element;
             $i++;
         }
@@ -274,7 +275,7 @@ sub _get_next_line($self, $lines) {
 
 sub print_text( $self, $text, $font_size ) {
     if ( !( ref $text ) ) {
-        $text = decode 'utf-8', $text;
+        $text = $text;
     }
     my $tempdir = Path::Tiny->tempdir;
     my $file    = $tempdir->child('result.png');
@@ -381,5 +382,11 @@ sub _get_size_text( $self, $cr, $layout, $font, $font_size, $text ) {
         $x += $new_x;
     }
     return $x;
+}
+
+sub serialize($self) {
+    my $hash = {%$self};
+    $hash->{device} = $hash->{device}->serialize;
+    return $hash;
 }
 1;
