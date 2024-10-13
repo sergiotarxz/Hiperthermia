@@ -362,9 +362,7 @@ sub print($self) {
 }
 
 sub print_n_lf($self, $n) {
-    for (my $i = 0; $i < $n; $i++) {
-        $self->device->lf;
-    }
+    $self->print_text("\n" x $n, 30);
 }
 
 sub _get_size_text( $self, $cr, $layout, $font, $font_size, $text ) {

@@ -26,6 +26,7 @@ has port => (
 has _guts_device => ( is => 'rw' );
 
 has _tempdir => ( is => 'rw', );
+has _bluetooth => ( is => 'lazy' );
 
 sub _device($self) {
     if ( !defined $self->_guts_device ) {
@@ -59,10 +60,14 @@ sub lf($self) {
     $self->_device->lf;
 }
 
-sub _obj($self) {
+sub _build__bluetooth($self) {
     my $obj = Net::Bluetooth->newsocket('RFCOMM');
     $self->_try_to_connect($obj);
-    return $obj;
+    return $obj; 
+}
+
+sub _obj($self) {
+    return $self->_bluetooth;
 }
 
 sub print($self) {
@@ -73,6 +78,7 @@ sub print($self) {
     my $fh = $obj->perlfh;
     print $fh path( $self->_tempfile )->slurp_raw;
     $fh->flush;
+    close $fh;
 }
 
 sub _try_to_connect($self, $obj, $retries = 3) {

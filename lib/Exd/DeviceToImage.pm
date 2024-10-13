@@ -35,11 +35,11 @@ sub image( $self, $image ) {
     $self->current_image($new_current);
 }
 
-sub lf {
-}
-
 sub print($self) {
     path($self->output_file)->spew_raw($self->current_image->png);
+}
+
+sub lf {
 }
 
 sub serialize($self) {
