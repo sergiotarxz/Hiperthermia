@@ -274,6 +274,8 @@ sub _get_next_line($self, $lines) {
 }
 
 sub print_text( $self, $text, $font_size ) {
+    my ($none, $file_code, $line) = caller(0);
+    die "The bare minimum for font size is 4 at $file_code line $line" if $font_size < 4;
     if ( !( ref $text ) ) {
         $text = $text;
     }
