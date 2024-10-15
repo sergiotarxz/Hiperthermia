@@ -21,6 +21,7 @@ use Capture::Tiny qw/capture/;
 use Exd::Printer;
 use Exd::DeviceToBluetooth;
 use Exd::DeviceToImage;
+use Exd::Gui::PrinterConfigure;
 
 use JSON;
 
@@ -44,7 +45,7 @@ Glib::Object::Introspection->setup(
 
 has _app => ( is => 'rw', );
 
-has _win              => ( is => 'rw', );
+has window              => ( is => 'rw', );
 has _scroll_log_upper => ( is => 'rw', );
 
 has _execute_log => ( is => 'rw', );
@@ -59,6 +60,7 @@ has _read_from_script      => ( is => 'rw' );
 has _read_from_parent      => ( is => 'rw' );
 has _write_to_parent       => ( is => 'rw' );
 has _write_to_script       => ( is => 'rw' );
+has device => (is => 'rw');
 
 sub _tempdir_previews($self) {
     if ( !defined $self->_tempdir_previews_guts ) {
@@ -106,10 +108,8 @@ sub _run_script( $self, $device = undef, $verbose = 1 ) {
     my $end_iter   = $buffer->get_end_iter;
     my $script     = $buffer->get_text( $begin_iter, $end_iter, 0 );
     if ( !defined $device ) {
-        $device = Exd::DeviceToBluetooth->new(
-            address => '5A:4A:AE:8C:E9:D2',
-            port    => 1
-        );
+        $self->add_to_log('You have to select a printer.');
+        return;
     }
     local $| = 1;
     my $fh = $self->_write_to_script;
@@ -146,7 +146,7 @@ sub _daemon_script_runner($self) {
             my $data = JSON::from_json($line);
             my ( $script, $device, $verbose ) =
               $data->@{ 'script', 'device', 'verbose' };
-            $device = $self->_device_hash_to_object($device);
+            $device = $self->device_hash_to_object($device);
             if (   $last_pid
                 && $last_device->isa('Exd::DeviceToImage')
                 && !$verbose )
@@ -173,7 +173,7 @@ sub _daemon_script_runner($self) {
     close $write_to_parent;
 }
 
-sub _device_hash_to_object( $self, $device_hash ) {
+sub device_hash_to_object( $self, $device_hash ) {
     my $type           = delete $device_hash->{type};
     my %dispatch_table = (
         image => sub {
@@ -225,13 +225,8 @@ sub _on_run_script( $self, $script, $device, $write_to_parent, $verbose = 1 ) {
 sub _monitor_run($self) {
     my @fhs = $self->_select->can_read(0);
     for my $fh (@fhs) {
-        my $execute_log = $self->_execute_log;
-        my $buffer      = $execute_log->get_buffer;
-        my $begin_iter  = $buffer->get_iter_at_offset(0);
-        my $end_iter    = $buffer->get_end_iter;
-
-        my $text        = '';
         $fh->blocking(0);
+        my $text = '';
         while (my $line = <$fh>) {
             if (!defined $line) {
                 next;
@@ -239,8 +234,16 @@ sub _monitor_run($self) {
             $text .= $line;
         }
         return if $text =~ /^\s*$/;
-        $buffer->insert( $end_iter, $text, -1 );
+        $self->add_to_log($text);
     }
+}
+
+sub add_to_log($self, $text) {
+        my $execute_log = $self->_execute_log;
+        my $buffer      = $execute_log->get_buffer;
+        my $end_iter    = $buffer->get_end_iter;
+
+        $buffer->insert( $end_iter, $text, -1 );
 }
 
 sub _build__select($self) {
@@ -333,11 +336,18 @@ sub _activate($self) {
     );
     my $app = $self->_app;
     my $win = Gtk4::ApplicationWindow->new($app);
-    $self->_win($win);
+    $self->window($win);
     my $box_vertical   = Gtk4::Box->new( 'vertical', 10 );
     my $execute_log    = Gtk4::TextView->new;
     my $run_button     = Gtk4::Button->new_with_label('Run');
     my $preview_button = Gtk4::Button->new_with_label('Preview');
+    my $select_printer = Gtk4::Button->new_with_label('Select Printer');
+    $select_printer->signal_connect(
+        'clicked',
+        sub {
+            Exd::Gui::PrinterConfigure->new(app => $self)->start;
+        }
+    );
     $preview_button->signal_connect(
         'clicked',
         sub {
@@ -348,7 +358,7 @@ sub _activate($self) {
 
     $run_button->signal_connect(
         clicked => sub {
-            $self->_run_script( undef, 1 );
+            $self->_run_script( $self->device, 1 );
         }
     );
 
@@ -366,6 +376,7 @@ sub _activate($self) {
     my $box_buttons = Gtk4::Box->new( 'horizontal', 10 );
     $box_buttons->append($run_button);
     $box_buttons->append($preview_button);
+    $box_buttons->append($select_printer);
     $self->_populate_editor_and_preview($box_vertical);
     $box_vertical->append($box_buttons);
     my $execute_log_window = Gtk4::ScrolledWindow->new;

@@ -28,15 +28,30 @@ sub _build__guts_device($self) {
 }
 
 sub image( $self, $image ) {
-    $self->_guts_device->printer->image($image);
+    eval {
+        $self->_guts_device->printer->image($image);
+    };
+    if ($@) {
+        die 'Unable to write to file does ' . $self->output_file . " exist?, error: $@.";
+    }
 }
 
 sub lf($self) {
-    $self->_guts_device->printer->lf;
+    eval {
+        $self->_guts_device->printer->lf;
+    };
+    if ($@) {
+        die 'Unable to write to file does ' . $self->output_file . " exist?, error: $@.";
+    }
 }
 
 sub print($self) {
-    $self->_guts_device->printer->print;
+    eval {
+        $self->_guts_device->printer->print;
+    };
+    if ($@) {
+        die 'Unable to write to file, does ' . $self->output_file . " exist?, error: $@.";
+    }
 }
 
 sub serialize($self) {

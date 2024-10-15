@@ -23,6 +23,10 @@ has port => (
     required => 1,
 );
 
+has name => (
+    is => 'ro',
+);
+
 has _guts_device => ( is => 'rw' );
 
 has _tempdir => ( is => 'rw', );
@@ -95,6 +99,9 @@ sub serialize($self) {
     my $hash = {};
     $hash->{address} = $self->address;
     $hash->{port} = $self->port;
+    if (defined $self->name) {
+        $hash->{name} = $self->name;
+    }
     $hash->{type} = 'bluetooth';
     return $hash;
 }

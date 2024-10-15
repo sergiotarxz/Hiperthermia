@@ -1,0 +1,144 @@
+package Exd::Gui::PrinterConfigure;
+
+use v5.40.0;
+
+use strict;
+use warnings;
+
+use Moo;
+use Glib;
+use Glib::IO;
+use Glib::Object::Introspection;
+use JSON;
+
+use Net::Bluetooth qw//;
+
+has app => (is => 'ro', required => 1);
+has _pid_daemon => (is => 'rw');
+has _read_from_daemon => (is => 'rw');
+has _write_to_app => (is => 'rw');
+has _select => ( is => 'lazy', );
+has _window => ( is => 'rw' );
+has _bluetooth_printers => ( is => 'rw', default => sub { [] } );
+has _usb_printers => ( is => 'rw', default => sub { [] });
+
+my $cache;
+
+sub _build__select($self) {
+    return IO::Select->new;
+}
+
+sub _read_bluetooth_printers($self) {
+    my @fhs = $self->_select->can_read(0);
+    if (scalar @fhs == 0) {
+    }
+    for my $fh (@fhs) {
+        $fh->blocking(0);
+        while (my $line = <$fh>) {
+            my @return = map {$self->app->device_hash_to_object($_)} @{JSON::from_json($line)};
+            $self->_bluetooth_printers(\@return);
+        }
+    }
+}
+
+sub _usb_printer_print_to_box($self, $device, $box) {
+    my $window = $self->_window;
+    my $button = Gtk4::Button->new_with_label($device->output_file);
+    $button->signal_connect('clicked', sub {
+        $self->app->device($device);
+        $window->close;
+    });
+    $box->append($button);
+}
+
+sub _bluetoth_printer_print_to_box($self, $device, $box) {
+    my $window = $self->_window;
+    my $button = Gtk4::Button->new_with_label($device->name.':'.$device->address);
+    $button->signal_connect('clicked', sub {
+        $self->app->device($device);
+        $window->close;
+    });
+    $box->append($button);
+}
+sub _read_usb_printers($self) {
+    my @printers = map { Exd::DeviceToRawFile->new(output_file => $_) } glob '/dev/usb/lp*';
+    $self->_usb_printers(\@printers);
+}
+
+sub start($self) {
+    $self->_start_daemon_bluetooth_search;
+    my $parent_window = $self->app->window;
+    my $window = Gtk4::Window->new;
+    $self->_window($window);
+    $window->set_default_size( 600, 600 );
+    $window->signal_connect('close-request', sub{
+        $self->_on_close;
+        return 0;
+    });
+    $window->set_title('Printer Selection');
+    $window->set_child(Gtk4::Label->new('Searching for printers...'));
+    $self->_select->add($self->_read_from_daemon);
+    Glib::Timeout->add(1000, sub {
+        eval {
+            $self->_read_usb_printers;
+            $self->_read_bluetooth_printers;
+            $self->_update_box;
+        };
+        return 1;
+    });
+    $window->present;
+}
+
+sub _update_box($self) {
+    my $window = $self->_window;
+    my $box = Gtk4::Box->new( 'vertical', 10 );
+    for my $device ($self->_bluetooth_printers->@*) {
+        $self->_bluetoth_printer_print_to_box($device, $box);
+    }
+    for my $device ($self->_usb_printers->@*) {
+        $self->_usb_printer_print_to_box($device, $box);
+    }
+    $window->set_child($box);
+}
+
+sub _start_daemon_bluetooth_search($self) {
+    my ($read, $write);
+    pipe $read, $write;
+    $self->_read_from_daemon($read);
+    $self->_write_to_app($write);
+    my $pid = fork;
+    if (!$pid) {
+        close $read;
+        while (1) {
+            $self->_daemon_bluetooth_search_iteration;
+        }
+        exit 0;
+    }
+    close $write;
+    $self->_pid_daemon($pid);
+}
+
+sub _daemon_bluetooth_search_iteration($self) {
+    say 'Listing bluetooth devices';
+    my $devices = Net::Bluetooth::get_remote_devices;
+    my @return;
+    for my $address (keys %$devices) {
+        say "Detected $devices->{$address}:$address, looking if it supports Serial Port...";
+        my $search = Net::Bluetooth::sdp_search($address, "1101", "");
+        if (defined $search && defined $search->{RFCOMM}) {
+            say "$devices->{$address}:$address supports Serial Port and may be a printer, the port is:  $search->{RFCOMM}";
+            push @return, Exd::DeviceToBluetooth->new(name => $devices->{$address}, address => $address, port => $search->{RFCOMM});
+        }
+    }
+    @return = map { $_->serialize } sort { $a->name cmp $b->name } @return;
+    $self->_write_to_app->print(JSON::to_json(\@return));
+    $self->_write_to_app->flush;
+    
+}
+
+sub _on_close($self) {
+    kill 'TERM', $self->_pid_daemon;
+    waitpid $self->_pid_daemon, 0;
+    say 'Finished printer select daemon';
+}
+1;
