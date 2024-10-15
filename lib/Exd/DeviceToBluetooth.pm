@@ -12,6 +12,7 @@ use Path::Tiny;
 use Printer::ESCPOS;
 use Exd::DeviceToRawFile;
 use Net::Bluetooth;
+use Exd::DB;
 
 has address => (
     is       => 'ro',
@@ -104,5 +105,34 @@ sub serialize($self) {
     }
     $hash->{type} = 'bluetooth';
     return $hash;
+}
+
+sub devices_from_cache($class) {
+    my $dbh = Exd::DB->connect;
+    my @devices = map { $class->new($_) } $dbh->selectall_arrayref('SELECT address, name, port FROM cached_bluetooth_printers;', {Slice => {}})->@*;
+    return \@devices;
+}
+
+sub cache_printers($class, $devices) {
+    if (scalar @$devices == 0) {
+        return;
+    }
+    my $insert_query = 'INSERT INTO cached_bluetooth_printers (address, name, port) VALUES ';
+    for (my $i = 0; $i < scalar @$devices; $i++) {
+        $insert_query .= ' (?, ?, ?),';
+    }
+    $insert_query =~ s/,$/;/;
+    my $dbh = Exd::DB->connect;
+    $dbh->begin_work;
+    my @params = map { $_->address, $_->name, $_->port } @$devices;
+    eval {
+        $dbh->do('DELETE FROM cached_bluetooth_printers;');
+        $dbh->do($insert_query, {}, @params);
+        $dbh->commit;
+    };
+    if ($@) {
+        $dbh->rollback;
+        warn "ROLLING BACK: $@";
+    }
 }
 1;

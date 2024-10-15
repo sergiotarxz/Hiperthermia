@@ -22,16 +22,12 @@ has _window => ( is => 'rw' );
 has _bluetooth_printers => ( is => 'rw', default => sub { [] } );
 has _usb_printers => ( is => 'rw', default => sub { [] });
 
-my $cache;
-
 sub _build__select($self) {
     return IO::Select->new;
 }
 
 sub _read_bluetooth_printers($self) {
     my @fhs = $self->_select->can_read(0);
-    if (scalar @fhs == 0) {
-    }
     for my $fh (@fhs) {
         $fh->blocking(0);
         while (my $line = <$fh>) {
@@ -78,11 +74,13 @@ sub start($self) {
     $window->set_title('Printer Selection');
     $window->set_child(Gtk4::Label->new('Searching for printers...'));
     $self->_select->add($self->_read_from_daemon);
+    $self->_bluetooth_printers(Exd::DeviceToBluetooth->devices_from_cache);
     Glib::Timeout->add(1000, sub {
         eval {
             $self->_read_usb_printers;
             $self->_read_bluetooth_printers;
             $self->_update_box;
+            Exd::DeviceToBluetooth->cache_printers($self->_bluetooth_printers);
         };
         return 1;
     });
