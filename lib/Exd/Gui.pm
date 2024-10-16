@@ -21,6 +21,7 @@ use Capture::Tiny qw/capture/;
 use Exd::Printer;
 use Exd::DeviceToBluetooth;
 use Exd::DeviceToImage;
+use Exd::FileFormat;
 use Exd::Gui::PrinterConfigure;
 
 use JSON;
@@ -45,7 +46,7 @@ Glib::Object::Introspection->setup(
 
 has _app => ( is => 'rw', );
 
-has window              => ( is => 'rw', );
+has window            => ( is => 'rw', );
 has _scroll_log_upper => ( is => 'rw', );
 
 has _execute_log => ( is => 'rw', );
@@ -60,7 +61,28 @@ has _read_from_script      => ( is => 'rw' );
 has _read_from_parent      => ( is => 'rw' );
 has _write_to_parent       => ( is => 'rw' );
 has _write_to_script       => ( is => 'rw' );
-has device => (is => 'rw');
+has device                 => ( is => 'rw' );
+has _file_format => (
+    is      => 'rw',
+    default => sub {
+        my $tmp = Exd::FileFormat->new_tmp;
+        say $tmp->dir;
+        $tmp->set_script(<<'EOF');
+sub ($exd, $printer) {
+    $printer->print_text(
+        [
+            'hola mundo'
+        ],
+        30
+    );
+    $printer->print_n_lf(2);
+
+    $printer->print;
+}
+EOF
+        return $tmp;
+    }
+);
 
 sub _tempdir_previews($self) {
     if ( !defined $self->_tempdir_previews_guts ) {
@@ -115,7 +137,7 @@ sub _run_script( $self, $device = undef, $verbose = 1 ) {
     my $fh = $self->_write_to_script;
     print $fh JSON::to_json(
         {
-            script  => $script,
+            exd_dir  => ''.$self->_file_format->dir,
             device  => $device->serialize,
             verbose => $verbose,
         }
@@ -144,8 +166,8 @@ sub _daemon_script_runner($self) {
             my $fh   = $self->_read_from_parent;
             my $line = <$fh>;
             my $data = JSON::from_json($line);
-            my ( $script, $device, $verbose ) =
-              $data->@{ 'script', 'device', 'verbose' };
+            my ( $exd_dir, $device, $verbose ) =
+              $data->@{ 'exd_dir', 'device', 'verbose' };
             $device = $self->device_hash_to_object($device);
             if (   $last_pid
                 && $last_device->isa('Exd::DeviceToImage')
@@ -157,7 +179,7 @@ sub _daemon_script_runner($self) {
             my $new_pid = fork;
             if ( !$new_pid ) {
                 eval {
-                    $self->_on_run_script( $script, $device, $write_to_parent,
+                    $self->_on_run_script( path($exd_dir), $device, $write_to_parent,
                         $verbose );
                 };
                 if ($@) {
@@ -193,20 +215,15 @@ sub device_hash_to_object( $self, $device_hash ) {
     return $sub->();
 }
 
-sub _on_run_script( $self, $script, $device, $write_to_parent, $verbose = 1 ) {
+sub _on_run_script( $self, $exd_dir, $device, $write_to_parent, $verbose = 1 ) {
     my $printer = Exd::Printer->new( device => $device );
     local $| = 1;
 
+    my $exd = Exd::FileFormat->new(dir => $exd_dir);
+
     my ( $stdout, $stderr, $exit ) = capture {
         eval {
-            my $sub =
-              eval
-'use v5.40.0; use strict; use warnings; use utf8; no Carp::Always; use Cairo; use Pango;'
-              . $script;
-            if ($@) {
-                die $@;
-            }
-            $sub->($printer);
+            $exd->execute($printer);
         };
         if ($@) {
             if ($verbose) {
@@ -227,8 +244,8 @@ sub _monitor_run($self) {
     for my $fh (@fhs) {
         $fh->blocking(0);
         my $text = '';
-        while (my $line = <$fh>) {
-            if (!defined $line) {
+        while ( my $line = <$fh> ) {
+            if ( !defined $line ) {
                 next;
             }
             $text .= $line;
@@ -238,12 +255,12 @@ sub _monitor_run($self) {
     }
 }
 
-sub add_to_log($self, $text) {
-        my $execute_log = $self->_execute_log;
-        my $buffer      = $execute_log->get_buffer;
-        my $end_iter    = $buffer->get_end_iter;
+sub add_to_log( $self, $text ) {
+    my $execute_log = $self->_execute_log;
+    my $buffer      = $execute_log->get_buffer;
+    my $end_iter    = $buffer->get_end_iter;
 
-        $buffer->insert( $end_iter, $text, -1 );
+    $buffer->insert( $end_iter, $text, -1 );
 }
 
 sub _build__select($self) {
@@ -262,8 +279,8 @@ sub _on_preview($self) {
     }
 }
 
-sub _populate_editor($self, $box_editor_preview) {
-    my $editor         = Gtk4::Source::View->new;
+sub _populate_editor( $self, $box_editor_preview ) {
+    my $editor = Gtk4::Source::View->new;
     $self->_editor($editor);
     $editor->set_hexpand(1);
     $editor->set_vexpand(1);
@@ -274,25 +291,19 @@ sub _populate_editor($self, $box_editor_preview) {
     $editor->set_smart_backspace(1);
     $editor->set_show_line_numbers(1);
     my $buffer = $editor->get_buffer();
-    $buffer->set_text( <<'EOF', -1 );
-sub ($printer) {
-    $printer->print_text(
-        [
-            'hola mundo'
-        ],
-        30
-    );
-    $printer->print_n_lf(2);
-
-    $printer->print;
-}
-EOF
+    $buffer->set_text( $self->_file_format->get_script, -1 );
     $buffer->set_language(
         Gtk4::Source::LanguageManager::get_default()->get_language('perl') );
     $buffer->set_highlight_syntax(1);
     $buffer->signal_connect(
         'changed',
         sub {
+            my $buffer     = $self->_editor->get_buffer;
+            my $begin_iter = $buffer->get_iter_at_offset(0);
+            my $end_iter   = $buffer->get_end_iter;
+            my $script     = $buffer->get_text( $begin_iter, $end_iter, 0 );
+
+            $self->_file_format->set_script($script);
             $self->_generate_preview_file(0);
         }
     );
@@ -302,7 +313,7 @@ EOF
     $box_editor_preview->append($editor_scroll_window);
 }
 
-sub _populate_editor_and_preview($self, $box_vertical) {
+sub _populate_editor_and_preview( $self, $box_vertical ) {
     my $box_editor_preview = Gtk4::Box->new( 'horizontal', 10 );
     $self->_populate_editor($box_editor_preview);
     $self->_populate_preview($box_editor_preview);
@@ -316,8 +327,8 @@ sub _populate_editor_and_preview($self, $box_vertical) {
     );
 }
 
-sub _populate_preview($self, $box_editor_preview) {
-    my $preview_picture    = Gtk4::Picture->new;
+sub _populate_preview( $self, $box_editor_preview ) {
+    my $preview_picture = Gtk4::Picture->new;
     $self->_preview_widget($preview_picture);
     my $preview_scroll_window = Gtk4::ScrolledWindow->new;
     $preview_scroll_window->set_child($preview_picture);
@@ -345,7 +356,7 @@ sub _activate($self) {
     $select_printer->signal_connect(
         'clicked',
         sub {
-            Exd::Gui::PrinterConfigure->new(app => $self)->start;
+            Exd::Gui::PrinterConfigure->new( app => $self )->start;
         }
     );
     $preview_button->signal_connect(
@@ -381,8 +392,8 @@ sub _activate($self) {
     $box_vertical->append($box_buttons);
     my $execute_log_window = Gtk4::ScrolledWindow->new;
     $execute_log_window->set_vexpand(0);
-    $execute_log_window->set_property('height-request', 300);
-    my $scroll             = $execute_log_window->get_vadjustment;
+    $execute_log_window->set_property( 'height-request', 300 );
+    my $scroll = $execute_log_window->get_vadjustment;
     $self->_scroll_log_upper( $scroll->get_upper );
     $scroll->signal_connect(
         'changed',
