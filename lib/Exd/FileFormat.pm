@@ -10,7 +10,11 @@ use Moo;
 use Path::Tiny;
 use Archive::Zip;
 
+use Exd::Utils;
+
 use Digest::SHA qw/sha256_hex/;
+
+use Exd::FileFormat::DB;
 
 has dir => ( is => 'rw' );
 
@@ -22,19 +26,83 @@ sub new_tmp($class) {
 has _images_dir => ( is => 'lazy' );
 
 sub _build__images_dir($self) {
-    my $dir = $self->dir;
+    my $dir    = $self->dir;
     my $images = $dir->child('images');
     $images->mkpath;
     return $images;
 }
 
-sub add_png_image( $self, $file_contents ) {
+sub add_png_image( $self, $file_contents, $label = '' ) {
     my $sha_image = sha256_hex($file_contents);
-    $self->_images_dir->child("$sha_image.png")->spew_raw($file_contents);
+    my $file = $self->_images_dir->child("$sha_image.png");
+    $file->spew_raw($file_contents);
+    if ( defined $label && '' . $label ) {
+        $self->_register_label( $label, $sha_image );
+    }
+}
+
+sub _image_hashes($self) {
+    my $glob = ( '' . $self->_images_dir ) . '/*.png';
+    my @images = glob( $glob );
+    @images = map {
+        my $image = path($_);
+        $image = $image->basename;
+        $image =~ s/\.png$//r;
+    } @images;
+    return \@images;
+}
+
+sub image_hashes_to_label($self) {
+    my %images;
+    for my $image_hash ( $self->_image_hashes->@* ) {
+        my $dbh    = $self->_dbh;
+        my $hashes = $dbh->selectall_arrayref(
+            'SELECT label FROM label_to_image_hash WHERE hash = ?',
+            {Slice => {}}, $image_hash );
+        $images{$image_hash} = [ sort { $a cmp $b } map { $_->{label} } @$hashes ];
+    }
+    return \%images;
+}
+
+sub _dbh($self) {
+    return Exd::FileFormat::DB->connect( '' . $self->dir->child('db.sqlite3') );
+}
+
+sub _register_label( $self, $label, $sha_image ) {
+    my $dbh = $self->_dbh;
+    eval {
+        $dbh->do(
+            'INSERT INTO label_to_image_hash (label, hash) VALUES (?, ?);',
+            {}, $label, $sha_image );
+    };
+    if ($@) {
+        warn $@;
+    }
+}
+
+sub get_image_gd_from_label ( $self, $label ) {
+    return $self->get_image_gd( $self->_get_hash_from_label($label) );
+}
+
+sub _get_hash_from_label($self, $label) {
+    my $dbh = $self->_dbh;
+    my $row = $dbh->selectrow_hashref(
+        'SELECT hash FROM label_to_image_hash WHERE label = ?',
+        {}, $label );
+    die 'No such image in file' if !defined $row || !defined $row->{hash};
+    return $row->{hash};
+}
+
+sub get_image_from_label ( $self, $label ) {
+    return $self->get_image( $self->_get_hash_from_label($label) );
 }
 
 sub get_image( $self, $sha ) {
     return $self->_images_dir->child("$sha.png");
+}
+
+sub get_image_gd ( $self, $sha ) {
+    return Exd::Utils::get_gd_image( $self->get_image($sha) );
 }
 
 sub get_script($self) {
@@ -51,7 +119,7 @@ sub to_zip($self) {
         sub( $path, $state ) {
             return if $path->is_dir;
             my $path_relative = $path->relative( $self->dir );
-            $zip->addFile( $path, $path_relative );
+            $zip->addFile( ''.$path, ''.$path_relative );
         },
         { recurse => 1 }
     );
@@ -61,7 +129,7 @@ sub to_zip($self) {
 sub from_zip_file( $class, $zip_file ) {
     my $tempdir = Path::Tiny->tempdir();
     my $zip     = Archive::Zip->new($zip_file);
-    $zip->extractTree( '.', $tempdir );
+    $zip->extractTree( '', $tempdir );
     return $class->new( dir => $tempdir );
 }
 
@@ -74,7 +142,7 @@ sub execute( $self, $printer ) {
     if ($@) {
         die $@;
     }
-    $sub->($self, $printer);
+    $sub->( $self, $printer );
 }
 
 sub save( $self, $output_file ) {

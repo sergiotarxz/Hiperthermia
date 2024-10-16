@@ -39,6 +39,12 @@ Glib::Object::Introspection->setup(
 );
 
 Glib::Object::Introspection->setup(
+    basename => 'GdkWayland',
+    version  => '4.0',
+    package  => 'GdkWayland',
+);
+
+Glib::Object::Introspection->setup(
     basename => 'GtkSource',
     version  => '5',
     package  => 'Gtk4::Source',
@@ -66,7 +72,6 @@ has _file_format => (
     is      => 'rw',
     default => sub {
         my $tmp = Exd::FileFormat->new_tmp;
-        say $tmp->dir;
         $tmp->set_script(<<'EOF');
 sub ($exd, $printer) {
     $printer->print_text(
@@ -107,11 +112,64 @@ sub start($self) {
     my $app = Gtk4::Application->new( 'me.sergiotarxz.Exd', 'default-flags' );
     $self->_app($app);
     $app->signal_connect(
+        startup => sub {
+            $self->_startup;
+        }
+    );
+    $app->signal_connect(
         activate => sub {
             $self->_activate;
         }
     );
     $app->run;
+}
+
+sub _save_action($self) {
+    my $file_format = $self->_file_format;
+    my $dialog = Gtk4::FileDialog->new;
+    $dialog->set_initial_name('project.exd');
+    $dialog->save($self->window, undef, sub ($source, $res, $data) {
+        eval {
+            my $file = $dialog->save_finish($res);
+            $file = $file->get_path;
+            my $zip = $file_format->to_zip;
+            $zip->writeToFileNamed(''.$file);
+        };
+    });
+}
+
+sub _open_action($self) {
+    my $file_format = $self->_file_format;
+    my $dialog = Gtk4::FileDialog->new;
+    $dialog->set_initial_name('project.exd');
+    $dialog->open($self->window, undef, sub ($source, $res, $data) {
+        eval {
+            my $file = $dialog->open_finish($res);
+            $file = $file->get_path;
+            $self->_file_format(Exd::FileFormat->from_zip_file($file));
+            $self->_update_editor_buffer;
+        };
+    });
+}
+
+sub  _startup($self) {
+    my $app = $self->_app;
+    my $menu_model = Glib::IO::Menu->new;
+    my $file_menu = Glib::IO::Menu->new;
+    my $open_action = Glib::IO::SimpleAction->new('open', undef);
+    my $save_action = Glib::IO::SimpleAction->new('save', undef);
+    $open_action->signal_connect('activate', sub {
+        $self->_open_action;
+    });
+    $save_action->signal_connect('activate', sub {
+        $self->_save_action;
+    });
+    $app->add_action($open_action);
+    $app->add_action($save_action);
+    $file_menu->append('Open', 'app.open');
+    $file_menu->append('Save', 'app.save');
+    $menu_model->append_submenu('File', $file_menu);
+    $app->set_menubar($menu_model);
 }
 
 sub _generate_preview_file( $self, $verbose = 1 ) {
@@ -137,7 +195,7 @@ sub _run_script( $self, $device = undef, $verbose = 1 ) {
     my $fh = $self->_write_to_script;
     print $fh JSON::to_json(
         {
-            exd_dir  => ''.$self->_file_format->dir,
+            exd_dir => '' . $self->_file_format->dir,
             device  => $device->serialize,
             verbose => $verbose,
         }
@@ -179,8 +237,8 @@ sub _daemon_script_runner($self) {
             my $new_pid = fork;
             if ( !$new_pid ) {
                 eval {
-                    $self->_on_run_script( path($exd_dir), $device, $write_to_parent,
-                        $verbose );
+                    $self->_on_run_script( path($exd_dir), $device,
+                        $write_to_parent, $verbose );
                 };
                 if ($@) {
                     warn $@;
@@ -219,12 +277,10 @@ sub _on_run_script( $self, $exd_dir, $device, $write_to_parent, $verbose = 1 ) {
     my $printer = Exd::Printer->new( device => $device );
     local $| = 1;
 
-    my $exd = Exd::FileFormat->new(dir => $exd_dir);
+    my $exd = Exd::FileFormat->new( dir => $exd_dir );
 
     my ( $stdout, $stderr, $exit ) = capture {
-        eval {
-            $exd->execute($printer);
-        };
+        eval { $exd->execute($printer); };
         if ($@) {
             if ($verbose) {
                 print $write_to_parent $@ . "\n";
@@ -279,6 +335,12 @@ sub _on_preview($self) {
     }
 }
 
+sub _update_editor_buffer($self) {
+    my $editor = $self->_editor;
+    my $buffer = $editor->get_buffer();
+    $buffer->set_text( $self->_file_format->get_script, -1 );
+}
+
 sub _populate_editor( $self, $box_editor_preview ) {
     my $editor = Gtk4::Source::View->new;
     $self->_editor($editor);
@@ -291,7 +353,7 @@ sub _populate_editor( $self, $box_editor_preview ) {
     $editor->set_smart_backspace(1);
     $editor->set_show_line_numbers(1);
     my $buffer = $editor->get_buffer();
-    $buffer->set_text( $self->_file_format->get_script, -1 );
+    $self->_update_editor_buffer;
     $buffer->set_language(
         Gtk4::Source::LanguageManager::get_default()->get_language('perl') );
     $buffer->set_highlight_syntax(1);
@@ -337,6 +399,166 @@ sub _populate_preview( $self, $box_editor_preview ) {
     $self->_generate_preview_file;
 }
 
+sub _open_gallery($self) {
+    my $window = Gtk4::Window->new;
+    $window->set_transient_for( $self->window );
+    $window->set_default_size( 600, 600 );
+    $window->set_title('Image gallery');
+    my $box            = Gtk4::Box->new( 'vertical',   1 );
+    my $box_upper_menu = Gtk4::Box->new( 'horizontal', 10 );
+    my $add_image      = Gtk4::Button->new_with_label('Add PNG image');
+    $add_image->set_halign('start');
+    my $label_entry_label =
+      Gtk4::Label->new('(Recommended) Put a label to the new image:');
+    my $entry_label = Gtk4::Entry->new;
+    $box_upper_menu->append($label_entry_label);
+    $box_upper_menu->append($entry_label);
+    my $images_scroll = Gtk4::ScrolledWindow->new;
+    $add_image->signal_connect(
+        'clicked',
+        sub {
+            my $dialog = Gtk4::FileDialog->new;
+            $dialog->open(
+                $window, undef,
+                sub( $source, $res, $data ) {
+                    eval {
+                    my $file   = $dialog->open_finish($res);
+                    my $buffer = $entry_label->get_buffer;
+                    my $label  = $buffer->get_text;
+                    $file = $file->get_path;
+                    if ( $file !~ /\.png$/ ) {
+                        $self->write_to_parent->say("$file is not png.");
+                        $self->write_to_parent->flush;
+                        return;
+                    }
+                    eval {
+                        $self->_file_format->add_png_image(
+                            path($file)->slurp_raw, $label );
+                        $buffer->set_text( '', -1 );
+                        $self->_update_gallery_images( $window,
+                            $images_scroll );
+                    };
+                    if ($@) {
+                        warn $@;
+                        $self->write_to_parent->print($@);
+                        $self->write_to_parent->flush;
+                    }
+                    };
+                    if ($@) {
+                        warn $@;
+                        return;
+                    }
+                }
+            );
+        }
+    );
+    $self->_update_gallery_images( $window, $images_scroll );
+    $box->append($add_image);
+    $box->append($box_upper_menu);
+    $box->append($images_scroll);
+    $images_scroll->set_vexpand(1);
+    $window->set_child($box);
+    $window->present;
+}
+
+sub _update_gallery_images( $self, $window, $images_scroll ) {
+    my %image_hashes_to_label = $self->_file_format->image_hashes_to_label->%*;
+    my $gallery_box           = Gtk4::Box->new( 'vertical', 10 );
+    my $i                     = 0;
+    my $row_image;
+    for my $hash ( sort { $a cmp $b } keys %image_hashes_to_label ) {
+        my @labels = $image_hashes_to_label{$hash}->@*;
+        if ( scalar @labels == 0 ) {
+            $row_image = $self->_get_row_image( $i, $gallery_box, $row_image );
+            my $picture   = $self->_create_gallery_image($hash);
+            my $box_image = Gtk4::Box->new( 'vertical', 1 );
+            $box_image->set_property( 'width-request', 180 );
+            my $copy = Gtk4::Button->new_with_label('Copy to clipboard');
+            my $copy_gd      = Gtk4::Button->new_with_label('Copy GD to clipboard');
+            $copy->signal_connect(
+                'clicked',
+                sub {
+                    $self->_set_clipboard("\$exd->get_image('$hash')");
+                    $window->close;
+                }
+            );
+            $copy_gd->signal_connect(
+                'clicked',
+                sub {
+                    $self->_set_clipboard("\$exd->get_image_gd('$hash')");
+                    $window->close;
+                }
+            );
+            $box_image->append($picture);
+            my $scroll = Gtk4::ScrolledWindow->new;
+            $scroll->set_child( Gtk4::Label->new($hash) );
+            $box_image->append($scroll);
+            $box_image->append($copy);
+            $box_image->append($copy_gd);
+            $row_image->append($box_image);
+            $i++;
+            next;
+        }
+        for my $label (@labels) {
+            $row_image = $self->_get_row_image( $i, $gallery_box, $row_image );
+            my $picture   = $self->_create_gallery_image($hash);
+            my $copy      = Gtk4::Button->new_with_label('Copy to clipboard');
+            my $copy_gd      = Gtk4::Button->new_with_label('Copy GD to clipboard');
+            my $box_image = Gtk4::Box->new( 'vertical', 1 );
+            $box_image->set_property( 'width-request', 180 );
+            $copy->signal_connect(
+                'clicked',
+                sub {
+                    $self->_set_clipboard("\$exd->get_image_from_label('$label')");
+                    $window->close;
+                }
+            );
+            $copy_gd->signal_connect(
+                'clicked',
+                sub {
+                    $self->_set_clipboard("\$exd->get_image_gd_from_label('$label')");
+                    $window->close;
+                }
+            );
+            $box_image->append($picture);
+            my $scroll = Gtk4::ScrolledWindow->new;
+            $scroll->set_child( Gtk4::Label->new($label) );
+            $box_image->append($scroll);
+            $box_image->append($copy);
+            $box_image->append($copy_gd);
+            $row_image->append($box_image);
+            $i++;
+        }
+    }
+    $images_scroll->set_child($gallery_box);
+}
+
+sub _set_clipboard($self, $text) {
+    my $display   = Gdk::Display::get_default();
+    my $clipboard = $display->get_clipboard;
+    my $wrapper =
+      Glib::Object::Introspection::GValueWrapper->new( 'Glib::String', $text );
+    $clipboard->set($wrapper);
+}
+
+sub _get_row_image( $self, $i, $gallery_box, $row_image ) {
+    if ( $i % 3 == 0 ) {
+        $row_image = Gtk4::Box->new( 'horizontal', 10 );
+        $gallery_box->append($row_image);
+    }
+    return $row_image;
+}
+
+sub _create_gallery_image( $self, $hash ) {
+    my $picture    = Gtk4::Picture->new;
+    my $image_file = $self->_file_format->get_image($hash);
+    $picture->set_property( 'width-request',  180 );
+    $picture->set_property( 'height-request', 180 );
+    $picture->set_content_fit('fill');
+    $picture->set_filename($image_file);
+    return $picture;
+}
+
 sub _activate($self) {
     Glib::Timeout->add(
         1000,
@@ -347,12 +569,20 @@ sub _activate($self) {
     );
     my $app = $self->_app;
     my $win = Gtk4::ApplicationWindow->new($app);
+    $win->set_show_menubar(1);
     $self->window($win);
     my $box_vertical   = Gtk4::Box->new( 'vertical', 10 );
     my $execute_log    = Gtk4::TextView->new;
     my $run_button     = Gtk4::Button->new_with_label('Run');
     my $preview_button = Gtk4::Button->new_with_label('Preview');
     my $select_printer = Gtk4::Button->new_with_label('Select Printer');
+    my $open_gallery   = Gtk4::Button->new_with_label('Open image gallery');
+    $open_gallery->signal_connect(
+        'clicked',
+        sub {
+            $self->_open_gallery;
+        }
+    );
     $select_printer->signal_connect(
         'clicked',
         sub {
@@ -388,6 +618,7 @@ sub _activate($self) {
     $box_buttons->append($run_button);
     $box_buttons->append($preview_button);
     $box_buttons->append($select_printer);
+    $box_buttons->append($open_gallery);
     $self->_populate_editor_and_preview($box_vertical);
     $box_vertical->append($box_buttons);
     my $execute_log_window = Gtk4::ScrolledWindow->new;
