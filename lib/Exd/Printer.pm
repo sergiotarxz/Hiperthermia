@@ -276,9 +276,6 @@ sub _get_next_line($self, $lines) {
 sub print_text( $self, $text, $font_size ) {
     my ($none, $file_code, $line) = caller(0);
     die "The bare minimum for font size is 4 at $file_code line $line" if $font_size < 4;
-    if ( !( ref $text ) ) {
-        $text = $text;
-    }
     my $tempdir = Path::Tiny->tempdir;
     my $file    = $tempdir->child('result.png');
     my $font    = Pango::FontDescription->from_string(
@@ -310,6 +307,7 @@ sub print_text( $self, $text, $font_size ) {
             my $context = $layout->get_context;
             my $metrics = $context->get_metrics($font, undef);
             if ( !ref $part ) {
+                $part = decode 'utf-8', $part;
                 Pango::Cairo::update_layout( $cr, $layout );
                 $layout->set_text($part);
                 $layout->set_font_description($font);

@@ -116,7 +116,7 @@ sub get_script($self) {
 }
 
 sub set_script( $self, $script_contents ) {
-    return $self->dir->child('script.pl')->spew_raw($script_contents);
+    return $self->dir->child('script.pl')->spew_utf8($script_contents);
 }
 
 sub to_zip($self) {

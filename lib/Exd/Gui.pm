@@ -313,6 +313,8 @@ sub _daemon_script_runner($self) {
     my ( $read_from_parent, $write_to_script );
     pipe $read_from_script, $write_to_parent;
     pipe $read_from_parent, $write_to_script;
+    binmode $write_to_parent, ':utf8';
+    binmode $write_to_script, ':utf8';
     $self->_select->add($read_from_script);
     $self->_read_from_script($read_from_script);
     $self->_read_from_parent($read_from_parent);
