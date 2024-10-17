@@ -112,7 +112,7 @@ sub get_image_gd ( $self, $sha ) {
 }
 
 sub get_script($self) {
-    return $self->dir->child('script.pl')->slurp_raw;
+    return $self->dir->child('script.pl')->slurp_utf8;
 }
 
 sub set_script( $self, $script_contents ) {
