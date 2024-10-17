@@ -7,6 +7,7 @@ use warnings;
 use utf8;
 
 use feature 'signatures';
+use Exd::FileFormat::Fontconfig;
 
 sub MIGRATIONS {
     return (
@@ -18,6 +19,10 @@ sub MIGRATIONS {
             label TEXT NOT NULL PRIMARY KEY,
             hash TEXT NOT NULL
         );',
+        sub ($exd, $dbh) {
+            my $fontconfig = Exd::FileFormat::Fontconfig->new(exd => $exd);
+            $fontconfig->migration1;
+        }
     );
 }
 1;

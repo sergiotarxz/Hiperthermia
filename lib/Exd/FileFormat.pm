@@ -65,7 +65,7 @@ sub image_hashes_to_label($self) {
 }
 
 sub _dbh($self) {
-    return Exd::FileFormat::DB->connect( '' . $self->dir->child('db.sqlite3') );
+    return Exd::FileFormat::DB->connect( $self );
 }
 
 sub _register_label( $self, $label, $sha_image ) {

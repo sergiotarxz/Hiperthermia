@@ -18,7 +18,8 @@ sub connect {
         return $dbh;
     }
     my $class    = shift or die 'Missing arg class';
-    my $database = shift or die 'Missing arg database file';
+    my $exd = shift or die 'Missing arg exd';
+    my $database = $exd->dir->child('db.sqlite3');
     $dbh = DBI->connect(
         "dbi:SQLite:dbname=$database",
         ,
@@ -27,12 +28,13 @@ sub connect {
             RaiseError => 1,
         },
     );
-    $class->_migrate($dbh);
+    $class->_migrate($exd, $dbh);
     return $dbh;
 }
 
 sub _migrate {
     my $class = shift;
+    my $exd   = shift;
     my $dbh   = shift;
     local $dbh->{RaiseError} = 0;
     local $dbh->{PrintError} = 0;
@@ -44,11 +46,12 @@ sub _migrate {
         say STDERR "Migrations already applied.";
         return;
     }
-    $class->_apply_migrations( $dbh, \@migrations );
+    $class->_apply_migrations( $exd, $dbh, \@migrations );
 }
 
 sub _apply_migrations {
     my $class      = shift;
+    my $exd        = shift;
     my $dbh        = shift;
     my $migrations = shift;
     for (
@@ -60,18 +63,19 @@ sub _apply_migrations {
         local $dbh->{RaiseError} = 1;
         my $current_migration = $migrations->[$i];
         my $migration_number  = $i + 1;
-        $class->_apply_migration( $dbh, $current_migration, $migration_number );
+        $class->_apply_migration( $exd, $dbh, $current_migration, $migration_number );
     }
 }
 
 sub _apply_migration {
     my $class             = shift;
+    my $exd               = shift;
     my $dbh               = shift;
     my $current_migration = shift;
     my $migration_number  = shift;
     {
         if (ref $current_migration eq 'CODE') {
-            $current_migration->($dbh);
+            $current_migration->($exd, $dbh);
             next;
         }
         $dbh->do($current_migration);

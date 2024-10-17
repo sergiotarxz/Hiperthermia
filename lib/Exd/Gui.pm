@@ -89,7 +89,17 @@ EOF
     }
 );
 
-has _save_path => ( is => 'rw' );
+has _last_script_run_pid => ( is => 'rw', );
+
+has _last_script_run_device => ( is => 'rw', );
+
+has _last_script_run_verbose => ( is => 'rw', );
+has _safe_to_exit            => ( is => 'rw', default => sub { 1 } );
+
+has _save_path     => ( is => 'rw' );
+has _want_to_close => ( is => 'rw' );
+has _last_save_pid => ( is => 'rw' );
+has _last_save_dest_file => ( is => 'rw' );
 
 sub _tempdir_previews($self) {
     if ( !defined $self->_tempdir_previews_guts ) {
@@ -128,78 +138,139 @@ sub start($self) {
 
 sub _save_action($self) {
     my $file_format = $self->_file_format;
-    my $dialog = Gtk4::FileDialog->new;
-    if (defined $self->_save_path) {
-        my $zip = $file_format->to_zip;
-        $zip->writeToFileNamed(''.$self->_save_path);
+    my $dialog      = Gtk4::FileDialog->new;
+    if ( defined $self->_save_path ) {
+        $self->_send_save_request( $file_format->dir . '', $self->_save_path );
         return;
     }
     $dialog->set_initial_name('project.exd');
-    $dialog->save($self->window, undef, sub ($source, $res, $data) {
-        eval {
-            my $file = $dialog->save_finish($res);
-            $file = $file->get_path;
-            $self->_save_path($file);
-            my $zip = $file_format->to_zip;
-            $zip->writeToFileNamed(''.$file);
-        };
-    });
+    $dialog->save(
+        $self->window,
+        undef,
+        sub ( $source, $res, $data ) {
+            eval {
+                my $file = $dialog->save_finish($res);
+                $file = $file->get_path;
+                $self->_save_path($file);
+                $self->_send_save_request( '' . $file_format->dir, $file );
+            };
+        }
+    );
+}
+
+sub _send_save_request( $self, $exd_dir, $dest_file ) {
+    $self->_write_to_script->say(
+        JSON::to_json(
+            {
+                type => 'save',
+                data => {
+                    exd_dir   => $exd_dir,
+                    dest_file => $dest_file,
+                }
+            }
+        )
+    );
+    $self->_write_to_script->flush;
+}
+
+sub _save( $self, $exd, $dest_file ) {
+    $self->_log("Pending save to $dest_file.");
+    $self->_send_safe_to_exit(0);
+    my $zip = $exd->to_zip;
+    $zip->writeToFileNamed( '' . $dest_file );
+    $self->_send_safe_to_exit(1);
+    $self->_log("Save completed to $dest_file.");
 }
 
 sub _save_as_action($self) {
     my $file_format = $self->_file_format;
-    my $dialog = Gtk4::FileDialog->new;
+    my $dialog      = Gtk4::FileDialog->new;
     $dialog->set_initial_name('project.exd');
-    $dialog->save($self->window, undef, sub ($source, $res, $data) {
-        eval {
-            my $file = $dialog->save_finish($res);
-            $file = $file->get_path;
-            my $zip = $file_format->to_zip;
-            $zip->writeToFileNamed(''.$file);
-        };
-    });
+    $dialog->save(
+        $self->window,
+        undef,
+        sub ( $source, $res, $data ) {
+            eval {
+                my $file = $dialog->save_finish($res);
+                $file = $file->get_path;
+                $self->_send_safe_to_exit( '' . $file_format->dir, $file );
+            };
+        }
+    );
 }
 
 sub _open_action($self) {
     my $file_format = $self->_file_format;
-    my $dialog = Gtk4::FileDialog->new;
+    my $dialog      = Gtk4::FileDialog->new;
     $dialog->set_initial_name('project.exd');
     my $window = $self->window;
-    $dialog->open($self->window, undef, sub ($source, $res, $data) {
-        eval {
-            my $file = $dialog->open_finish($res);
-            $file = $file->get_path;
-            $self->_save_path($file);
-            $window->set_title("Exd (Thermal Printer) ". path($self->_save_path)->basename);
-            $self->_file_format(Exd::FileFormat->from_zip_file($file));
-            $self->_update_editor_buffer;
-        };
-    });
+    $dialog->open(
+        $self->window,
+        undef,
+        sub ( $source, $res, $data ) {
+            my $file;
+            eval { $file = $dialog->open_finish($res); };
+            if ($@) {
+                $self->_log($@);
+                return;
+            }
+            Glib::Timeout->add(
+                100,
+                sub {
+                    if ( !$self->_safe_to_exit ) {
+                        return 1;
+                    }
+                    eval {
+                        $file = $file->get_path;
+                        $self->_save_path($file);
+                        $window->set_title( "Exd (Thermal Printer) "
+                              . path( $self->_save_path )->basename );
+                        $self->_file_format(
+                            Exd::FileFormat->from_zip_file($file) );
+                        $self->_update_editor_buffer;
+                    };
+                    if ($@) {
+                        $self->_log($@);
+                    }
+                    return 0;
+                }
+            );
+        }
+    );
 }
 
-sub  _startup($self) {
-    my $app = $self->_app;
-    my $menu_model = Glib::IO::Menu->new;
-    my $file_menu = Glib::IO::Menu->new;
-    my $open_action = Glib::IO::SimpleAction->new('open', undef);
-    my $save_action = Glib::IO::SimpleAction->new('save', undef);
-    my $save_as_action = Glib::IO::SimpleAction->new('save-as', undef);
-    $open_action->signal_connect('activate', sub {
-        $self->_open_action;
-    });
-    $save_action->signal_connect('activate', sub {
-        $self->_save_action;
-    });
-    $save_as_action->signal_connect('activate', sub {
-        $self->_save_as_action;
-    });
+sub _startup($self) {
+    my $app            = $self->_app;
+    my $menu_model     = Glib::IO::Menu->new;
+    my $file_menu      = Glib::IO::Menu->new;
+    my $open_action    = Glib::IO::SimpleAction->new( 'open',    undef );
+    my $save_action    = Glib::IO::SimpleAction->new( 'save',    undef );
+    my $save_as_action = Glib::IO::SimpleAction->new( 'save-as', undef );
+    $open_action->signal_connect(
+        'activate',
+        sub {
+            $self->_open_action;
+        }
+    );
+    $save_action->signal_connect(
+        'activate',
+        sub {
+            $self->_save_action;
+        }
+    );
+    $save_as_action->signal_connect(
+        'activate',
+        sub {
+            $self->_save_as_action;
+        }
+    );
     $app->add_action($open_action);
     $app->add_action($save_action);
     $app->add_action($save_as_action);
-    $file_menu->append('Open', 'app.open');
-    $file_menu->append('Save', 'app.save');
-    $file_menu->append('Save as', 'app.save-as');
-    $menu_model->append_submenu('File', $file_menu);
+    $file_menu->append( 'Open',    'app.open' );
+    $file_menu->append( 'Save',    'app.save' );
+    $file_menu->append( 'Save as', 'app.save-as' );
+    $menu_model->append_submenu( 'File', $file_menu );
     $app->set_menubar($menu_model);
 }
 
@@ -219,16 +290,19 @@ sub _run_script( $self, $device = undef, $verbose = 1 ) {
     my $end_iter   = $buffer->get_end_iter;
     my $script     = $buffer->get_text( $begin_iter, $end_iter, 0 );
     if ( !defined $device ) {
-        $self->add_to_log('You have to select a printer.');
+        $self->_log('You have to select a printer.');
         return;
     }
     local $| = 1;
     my $fh = $self->_write_to_script;
     print $fh JSON::to_json(
         {
-            exd_dir => '' . $self->_file_format->dir,
-            device  => $device->serialize,
-            verbose => $verbose,
+            type => 'run_script',
+            data => {
+                exd_dir => '' . $self->_file_format->dir,
+                device  => $device->serialize,
+                verbose => $verbose,
+            }
         }
     ) . "\n";
     $fh->flush;
@@ -246,42 +320,91 @@ sub _daemon_script_runner($self) {
     $self->_write_to_script($write_to_script);
     my $pid = fork;
 
-    my $last_pid;
     if ( !$pid ) {
         close $read_from_script;
         close $write_to_script;
-        my $last_device;
         while (1) {
-            my $fh   = $self->_read_from_parent;
-            my $line = <$fh>;
-            my $data = JSON::from_json($line);
-            my ( $exd_dir, $device, $verbose ) =
-              $data->@{ 'exd_dir', 'device', 'verbose' };
-            $device = $self->device_hash_to_object($device);
-            if (   $last_pid
-                && $last_device->isa('Exd::DeviceToImage')
-                && !$verbose )
-            {
-                kill 'KILL', $last_pid;
+            my $fh     = $self->_read_from_parent;
+            my $line   = <$fh>;
+            my $packet = JSON::from_json($line);
+            if ( $packet->{type} eq 'run_script' ) {
+                $self->_on_run_script_packet( $packet->{data} );
+                next;
             }
-            $last_device = $device;
-            my $new_pid = fork;
-            if ( !$new_pid ) {
-                eval {
-                    $self->_on_run_script( path($exd_dir), $device,
-                        $write_to_parent, $verbose );
-                };
-                if ($@) {
-                    warn $@;
-                }
-                exit;
+            if ( $packet->{type} eq 'save' ) {
+                $self->_on_save_packet( $packet->{data} );
+                next;
             }
-            $last_pid = $new_pid;
         }
         exit;
     }
     close $read_from_parent;
-    close $write_to_parent;
+}
+
+sub _on_save_packet( $self, $json ) {
+    my ( $exd_dir, $dest_file ) = $json->@{qw/exd_dir dest_file/};
+    if ( $self->_last_save_pid ) {
+        if ( $self->_last_save_dest_file eq $dest_file ) {
+            kill 'KILL', $self->_last_save_pid;
+        }
+        else {
+            # Blocking is bad, use a hash of pids instead in the future.
+            waitpid $self->_last_save_pid, 0;
+        }
+    }
+    my $new_pid = fork;
+    if ( !$new_pid ) {
+        eval {
+            my $exd = Exd::FileFormat->new( dir => path($exd_dir) );
+            $self->_save( $exd, $dest_file );
+        };
+        if ($@) {
+            $self->_log($@);
+            $self->_send_safe_to_exit(1);
+        }
+        exit;
+    }
+    $self->_last_script_run_pid($new_pid);
+    $self->_last_save_dest_file($dest_file);
+}
+
+sub _send_safe_to_exit( $self, $boolean ) {
+    $self->_write_to_parent->say(
+        JSON::to_json(
+            {
+                type => 'save-return',
+                data => {
+                    safe_to_exit => $boolean,
+                }
+            }
+        )
+    );
+    $self->_write_to_parent->flush;
+}
+
+sub _on_run_script_packet( $self, $json ) {
+    my ( $exd_dir, $device, $verbose ) =
+      $json->@{ 'exd_dir', 'device', 'verbose' };
+    $device = $self->device_hash_to_object($device);
+    if (   $self->_last_script_run_pid
+        && $self->_last_script_run_device->isa('Exd::DeviceToImage')
+        && !$verbose )
+    {
+        kill 'KILL', $self->_last_script_run_pid;
+    }
+    $self->_last_script_run_device($device);
+    my $new_pid = fork;
+    if ( !$new_pid ) {
+        eval {
+            $self->_on_run_script( path($exd_dir), $device,
+                $self->_write_to_parent, $verbose );
+        };
+        if ($@) {
+            warn $@;
+        }
+        exit;
+    }
+    $self->_last_script_run_pid($new_pid);
 }
 
 sub device_hash_to_object( $self, $device_hash ) {
@@ -314,35 +437,48 @@ sub _on_run_script( $self, $exd_dir, $device, $write_to_parent, $verbose = 1 ) {
         eval { $exd->execute($printer); };
         if ($@) {
             if ($verbose) {
-                print $write_to_parent $@ . "\n";
+                $self->_log( $@ . "\n" );
             }
         }
     };
 
     if ($verbose) {
-        print $write_to_parent $stdout . "\n";
-        print $write_to_parent $stderr . "\n";
+        $self->_log( $stdout . "\n" );
+        $self->_log( $stderr . "\n" );
     }
-    $write_to_parent->flush;
 }
 
 sub _monitor_run($self) {
     my @fhs = $self->_select->can_read(0);
     for my $fh (@fhs) {
         $fh->blocking(0);
-        my $text = '';
-        while ( my $line = <$fh> ) {
-            if ( !defined $line ) {
+        my $i = 0;
+        while ( my $packet = <$fh> ) {
+            $packet = JSON::from_json($packet);
+            if ( $packet->{type} eq 'log' ) {
+                my $data = $packet->{data};
+                $data =~ s/\s+$//;
+                $data =~ s/^\s+//;
+                if ($data =~ /^\s*$/) {
+                    next;
+                }
+                $data .= "\n";
+                $self->_add_to_log($data);
                 next;
             }
-            $text .= $line;
+            if ( $packet->{type} eq 'save-return' ) {
+                my $data = $packet->{data};
+                $self->_safe_to_exit( $data->{safe_to_exit} );
+                if ( $self->_want_to_close && $self->_safe_to_exit ) {
+                    $self->window->close;
+                }
+                next;
+            }
         }
-        return if $text =~ /^\s*$/;
-        $self->add_to_log($text);
     }
 }
 
-sub add_to_log( $self, $text ) {
+sub _add_to_log( $self, $text ) {
     my $execute_log = $self->_execute_log;
     my $buffer      = $execute_log->get_buffer;
     my $end_iter    = $buffer->get_end_iter;
@@ -453,16 +589,14 @@ sub _open_gallery($self) {
                 $window, undef,
                 sub( $source, $res, $data ) {
                     eval {
-                    my $file   = $dialog->open_finish($res);
-                    my $buffer = $entry_label->get_buffer;
-                    my $label  = $buffer->get_text;
-                    $file = $file->get_path;
-                    if ( $file !~ /\.png$/ ) {
-                        $self->write_to_parent->say("$file is not png.");
-                        $self->write_to_parent->flush;
-                        return;
-                    }
-                    eval {
+                        my $file   = $dialog->open_finish($res);
+                        my $buffer = $entry_label->get_buffer;
+                        my $label  = $buffer->get_text;
+                        $file = $file->get_path;
+                        if ( $file !~ /\.png$/ ) {
+                            $self->_log("$file is not png.");
+                            return;
+                        }
                         $self->_file_format->add_png_image(
                             path($file)->slurp_raw, $label );
                         $buffer->set_text( '', -1 );
@@ -471,12 +605,7 @@ sub _open_gallery($self) {
                     };
                     if ($@) {
                         warn $@;
-                        $self->write_to_parent->print($@);
-                        $self->write_to_parent->flush;
-                    }
-                    };
-                    if ($@) {
-                        warn $@;
+                        $self->_log($@);
                         return;
                     }
                 }
@@ -492,6 +621,18 @@ sub _open_gallery($self) {
     $window->present;
 }
 
+sub _log( $self, $message ) {
+    $self->_write_to_parent->say(
+        JSON::to_json(
+            {
+                type => 'log',
+                data => "$message\n",
+            }
+        )
+    );
+    $self->_write_to_parent->flush;
+}
+
 sub _update_gallery_images( $self, $window, $images_scroll ) {
     my %image_hashes_to_label = $self->_file_format->image_hashes_to_label->%*;
     my $gallery_box           = Gtk4::Box->new( 'vertical', 10 );
@@ -504,8 +645,8 @@ sub _update_gallery_images( $self, $window, $images_scroll ) {
             my $picture   = $self->_create_gallery_image($hash);
             my $box_image = Gtk4::Box->new( 'vertical', 1 );
             $box_image->set_property( 'width-request', 180 );
-            my $copy = Gtk4::Button->new_with_label('Copy to clipboard');
-            my $copy_gd      = Gtk4::Button->new_with_label('Copy GD to clipboard');
+            my $copy    = Gtk4::Button->new_with_label('Copy to clipboard');
+            my $copy_gd = Gtk4::Button->new_with_label('Copy GD to clipboard');
             $copy->signal_connect(
                 'clicked',
                 sub {
@@ -532,22 +673,24 @@ sub _update_gallery_images( $self, $window, $images_scroll ) {
         }
         for my $label (@labels) {
             $row_image = $self->_get_row_image( $i, $gallery_box, $row_image );
-            my $picture   = $self->_create_gallery_image($hash);
-            my $copy      = Gtk4::Button->new_with_label('Copy to clipboard');
-            my $copy_gd      = Gtk4::Button->new_with_label('Copy GD to clipboard');
+            my $picture = $self->_create_gallery_image($hash);
+            my $copy    = Gtk4::Button->new_with_label('Copy to clipboard');
+            my $copy_gd = Gtk4::Button->new_with_label('Copy GD to clipboard');
             my $box_image = Gtk4::Box->new( 'vertical', 1 );
             $box_image->set_property( 'width-request', 180 );
             $copy->signal_connect(
                 'clicked',
                 sub {
-                    $self->_set_clipboard("\$exd->get_image_from_label('$label')");
+                    $self->_set_clipboard(
+                        "\$exd->get_image_from_label('$label')");
                     $window->close;
                 }
             );
             $copy_gd->signal_connect(
                 'clicked',
                 sub {
-                    $self->_set_clipboard("\$exd->get_image_gd_from_label('$label')");
+                    $self->_set_clipboard(
+                        "\$exd->get_image_gd_from_label('$label')");
                     $window->close;
                 }
             );
@@ -564,7 +707,7 @@ sub _update_gallery_images( $self, $window, $images_scroll ) {
     $images_scroll->set_child($gallery_box);
 }
 
-sub _set_clipboard($self, $text) {
+sub _set_clipboard( $self, $text ) {
     my $display   = Gdk::Display::get_default();
     my $clipboard = $display->get_clipboard;
     my $wrapper =
@@ -600,6 +743,16 @@ sub _activate($self) {
     );
     my $app = $self->_app;
     my $win = Gtk4::ApplicationWindow->new($app);
+    $win->signal_connect(
+        'close-request' => sub {
+            if ( !$self->_safe_to_exit ) {
+                $self->_want_to_close(1);
+                return 1;
+            }
+            return 0;
+        }
+    );
+
     $win->set_show_menubar(1);
     $self->window($win);
     my $box_vertical   = Gtk4::Box->new( 'vertical', 10 );
