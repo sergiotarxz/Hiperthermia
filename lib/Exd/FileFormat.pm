@@ -15,8 +15,14 @@ use Exd::Utils;
 use Digest::SHA qw/sha256_hex/;
 
 use Exd::FileFormat::DB;
+use Exd::FileFormat::Fontconfig;
 
 has dir => ( is => 'rw' );
+has _fontconfig => (is => 'lazy');
+
+sub _build__fontconfig($self) {
+    return Exd::FileFormat::Fontconfig->new(exd => $self);
+}
 
 sub new_tmp($class) {
     my $tempdir = Path::Tiny->tempdir();
@@ -135,6 +141,7 @@ sub from_zip_file( $class, $zip_file ) {
 
 sub execute( $self, $printer ) {
     my $script = $self->get_script;
+    $self->_dbh;
     my $sub =
       eval
 'use v5.40.0; use strict; use warnings; use utf8; no Carp::Always; use Cairo; use Pango;'
@@ -142,6 +149,7 @@ sub execute( $self, $printer ) {
     if ($@) {
         die $@;
     }
+    $self->_fontconfig->set_current;
     $sub->( $self, $printer );
 }
 

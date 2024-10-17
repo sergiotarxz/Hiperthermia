@@ -622,6 +622,9 @@ sub _open_gallery($self) {
 }
 
 sub _log( $self, $message ) {
+    if ($message =~ /Fontconfig error: No writable cache directories/) {
+        return;
+    }
     $self->_write_to_parent->say(
         JSON::to_json(
             {
