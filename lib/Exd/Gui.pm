@@ -119,7 +119,7 @@ sub _tempdir_previews($self) {
     }
 }
 
-sub start($self) {
+sub start($self, $exd_file = undef) {
     $self->_daemon_script_runner;
     my $app = Gtk4::Application->new( 'me.sergiotarxz.Exd', 'default-flags' );
     $self->_app($app);
@@ -130,7 +130,7 @@ sub start($self) {
     );
     $app->signal_connect(
         activate => sub {
-            $self->_activate;
+            $self->_activate($exd_file);
         }
     );
     $app->run;
@@ -222,12 +222,7 @@ sub _open_action($self) {
                     }
                     eval {
                         $file = $file->get_path;
-                        $self->_save_path($file);
-                        $window->set_title( "Exd (Thermal Printer) "
-                              . path( $self->_save_path )->basename );
-                        $self->_file_format(
-                            Exd::FileFormat->from_zip_file($file) );
-                        $self->_update_editor_buffer;
+                        $self->_open_file($file);
                     };
                     if ($@) {
                         $self->_log($@);
@@ -237,6 +232,16 @@ sub _open_action($self) {
             );
         }
     );
+}
+
+sub _open_file($self, $file) {
+    $self->_save_path($file);
+    my $window = $self->window;
+    $window->set_title( "Exd (Thermal Printer) "
+          . path( $self->_save_path )->basename );
+    $self->_file_format(
+        Exd::FileFormat->from_zip_file($file) );
+    $self->_update_editor_buffer;
 }
 
 sub _startup($self) {
@@ -738,7 +743,7 @@ sub _create_gallery_image( $self, $hash ) {
     return $picture;
 }
 
-sub _activate($self) {
+sub _activate($self, $exd_file = undef) {
     Glib::Timeout->add(
         1000,
         sub {
@@ -829,6 +834,9 @@ sub _activate($self) {
     $execute_log_window->set_child($execute_log);
     $box_vertical->append($execute_log_window);
     $win->set_child($box_vertical);
+    if (defined $exd_file) {
+        $self->_open_file($exd_file);
+    }
     $win->present;
 }
 1
