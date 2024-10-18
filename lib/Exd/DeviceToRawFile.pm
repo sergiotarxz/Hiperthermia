@@ -28,11 +28,20 @@ sub _build__guts_device($self) {
 }
 
 sub image( $self, $image ) {
-    eval {
-        $self->_guts_device->printer->image($image);
-    };
-    if ($@) {
-        die 'Unable to write to file does ' . $self->output_file . " exist?, error: $@.";
+    my $remaining_height = $image->height;
+    my $y = 0;
+    while ($remaining_height > 0) {
+        my $height = $remaining_height > 255 ? 255 : $remaining_height;
+        $remaining_height -= $height;
+        my $print_image = GD::Image->new($image->width, $height);
+        $print_image->copy( $image, 0, 0, 0, $y, $image->width, $height );
+        eval {
+            $self->_guts_device->printer->image($print_image);
+        };
+        if ($@) {
+            die 'Unable to write to file does ' . $self->output_file . " exist?, error: $@.";
+        }
+        $y += $height + 1;
     }
 }
 

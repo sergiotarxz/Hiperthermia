@@ -22,7 +22,6 @@ sub print_text($class, $text, $font, $font_size) {
     my $i = 0;
     while (@lines) {
         my $file    = $tempdir->child("result-@{[$i++]}.png");
-        say ''.$file;
         my $current_line = shift @lines;
         
         my $surface = Cairo::ImageSurface->create( 'argb32', 380, $height );
@@ -150,7 +149,6 @@ sub _split_text_lines( $class, $text, $max_width, $font, $font_size ) {
                                 $remainder =
                                   $class->_substr_line( [ @$final_line, @$current_line ],
                                     $i - 1, undef, 1);
-                                say $remainder;
                                 $final_line =
                                   $class->_substr_line( $final_line, 0, $i - 1 );
                                 $current_line = $final_line;
@@ -275,7 +273,6 @@ sub _substr_line( $class, $text, $offset, $how_much = undef, $verbose = 0 ) {
         }
         else {
             my $length = ( length $text->[$element] ) - 1;
-            say "length: $length cur_offset: $cur_offset, offset: $offset" if $verbose;
             if ( $cur_offset + $length >= $offset ) {
                 $needed_offset = $offset - $cur_offset;
                 last;
@@ -295,7 +292,6 @@ sub _substr_line( $class, $text, $offset, $how_much = undef, $verbose = 0 ) {
         }
         else {
             my $substr_length = ( length $text->[$element] ) - $needed_offset;
-            print Data::Dumper::Dumper $how_much if $verbose;
             if ( defined $how_much && $gotten + $substr_length > $how_much ) {
                 $substr_length = $how_much - $gotten;
             }

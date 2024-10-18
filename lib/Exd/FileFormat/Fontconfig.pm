@@ -28,7 +28,12 @@ sub migration1($self) {
     my $app_font_dir = path(__FILE__)->parent->parent->parent->parent->child('fonts/dir');
     my $exd_font_dir = $self->_font_dir->child('dir');
     $exd_font_dir->mkpath;
-    system 'cp', '-r', $app_font_dir, $exd_font_dir;
+    $app_font_dir->visit(sub ($path, $state) {
+        return if !-f $path;
+        my $new_file = $exd_font_dir->child($path->relative($app_font_dir).'');
+        $new_file->parent->mkpath;
+        system 'cp', '-v', $path, $new_file;
+    });
 }
 1;
 __DATA__
