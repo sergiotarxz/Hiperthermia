@@ -14,6 +14,7 @@ use JSON;
 use Net::Bluetooth qw//;
 
 has app => (is => 'ro', required => 1);
+has on_close => ( is => 'ro', required => 1 );
 has _pid_daemon => (is => 'rw');
 has _read_from_daemon => (is => 'rw');
 has _write_to_app => (is => 'rw');
@@ -119,6 +120,10 @@ sub _start_daemon_bluetooth_search($self) {
 
 sub _daemon_bluetooth_search_iteration($self) {
     say 'Listing bluetooth devices';
+    if (!kill 0, $self->app->parent_pid) {
+        say 'Parent died at bluetooth search iteration, exiting...';
+        exit 1;
+    }
     my $devices = Net::Bluetooth::get_remote_devices;
     my @return;
     for my $address (keys %$devices) {
@@ -136,8 +141,9 @@ sub _daemon_bluetooth_search_iteration($self) {
 }
 
 sub _on_close($self) {
-    kill 'TERM', $self->_pid_daemon;
+    kill 'KILL', $self->_pid_daemon;
     waitpid $self->_pid_daemon, 0;
+    $self->on_close->();
     say 'Finished printer select daemon';
 }
 1;
