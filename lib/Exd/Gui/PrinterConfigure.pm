@@ -14,6 +14,7 @@ use JSON;
 use Net::Bluetooth qw//;
 
 has app => (is => 'ro', required => 1);
+has instance => (is => 'ro', required => 1);
 has on_close => ( is => 'ro', required => 1 );
 has _pid_daemon => (is => 'rw');
 has _read_from_daemon => (is => 'rw');
@@ -32,7 +33,7 @@ sub _read_bluetooth_printers($self) {
     for my $fh (@fhs) {
         $fh->blocking(0);
         while (my $line = <$fh>) {
-            my @return = map {$self->app->device_hash_to_object($_)} @{JSON::from_json($line)};
+            my @return = map {$self->instance->device_hash_to_object($_)} @{JSON::from_json($line)};
             $self->_bluetooth_printers(\@return);
         }
         Exd::DeviceToBluetooth->cache_printers($self->_bluetooth_printers);
@@ -43,7 +44,7 @@ sub _usb_printer_print_to_box($self, $device, $box) {
     my $window = $self->_window;
     my $button = Gtk4::Button->new_with_label($device->output_file);
     $button->signal_connect('clicked', sub {
-        $self->app->device($device);
+        $self->instance->device($device);
         $window->close;
     });
     $box->append($button);
@@ -53,7 +54,7 @@ sub _bluetoth_printer_print_to_box($self, $device, $box) {
     my $window = $self->_window;
     my $button = Gtk4::Button->new_with_label($device->name.':'.$device->address);
     $button->signal_connect('clicked', sub {
-        $self->app->device($device);
+        $self->instance->device($device);
         $window->close;
     });
     $box->append($button);
@@ -65,7 +66,7 @@ sub _read_usb_printers($self) {
 
 sub start($self) {
     $self->_start_daemon_bluetooth_search;
-    my $parent_window = $self->app->window;
+    my $parent_window = $self->instance->window;
     my $window = Gtk4::Window->new;
     $self->_window($window);
     $window->set_default_size( 600, 600 );
@@ -86,7 +87,7 @@ sub start($self) {
         return 1;
     });
     $window->present;
-    $window->set_transient_for($self->app->window);
+    $window->set_transient_for($self->instance->window);
 }
 
 sub _update_box($self) {

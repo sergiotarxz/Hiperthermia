@@ -6,6 +6,4 @@ use warnings;
 
 use Exd::Gui;
 
-my $exd_file = $ARGV[0];
-
-Exd::Gui->new->start($exd_file);
+Exd::Gui->new->start();

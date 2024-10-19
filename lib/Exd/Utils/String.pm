@@ -222,7 +222,6 @@ sub _get_size_text( $class, $cr, $layout, $font, $font_size, $text ) {
         $layout->set_text($element);
         $layout->set_font_description($font);
         my ($new_x) = $layout->get_pixel_size;
-        warn $new_x;
         $x += $new_x;
     }
     return $x;
