@@ -13,6 +13,10 @@ use JSON;
 
 use Net::Bluetooth qw//;
 
+use Exd::DeviceToBluetooth;
+use Exd::DeviceToRawFile;
+use Exd::DeviceToCatPrinter;
+
 has app => (is => 'ro', required => 1);
 has instance => (is => 'ro', required => 1);
 has on_close => ( is => 'ro', required => 1 );
@@ -23,6 +27,7 @@ has _select => ( is => 'lazy', );
 has _window => ( is => 'rw' );
 has _bluetooth_printers => ( is => 'rw', default => sub { [] } );
 has _usb_printers => ( is => 'rw', default => sub { [] });
+has _cat_printers => ( is => 'rw', default => sub { [] });
 
 sub _build__select($self) {
     return IO::Select->new;
@@ -50,6 +55,16 @@ sub _usb_printer_print_to_box($self, $device, $box) {
     $box->append($button);
 }
 
+sub _cat_printer_print_to_box($self, $device, $box) {
+    my $window = $self->_window;
+    my $button = Gtk4::Button->new_with_label($device->path);
+    $button->signal_connect('clicked', sub {
+        $self->instance->device($device);
+        $window->close;
+    });
+    $box->append($button);
+}
+
 sub _bluetoth_printer_print_to_box($self, $device, $box) {
     my $window = $self->_window;
     my $button = Gtk4::Button->new_with_label($device->name.':'.$device->address);
@@ -62,6 +77,27 @@ sub _bluetoth_printer_print_to_box($self, $device, $box) {
 sub _read_usb_printers($self) {
     my @printers = map { Exd::DeviceToRawFile->new(output_file => $_) } glob '/dev/usb/lp*';
     $self->_usb_printers(\@printers);
+}
+
+sub _read_cat_printers($self) {
+    my $session = Net::DBus->system;
+    my $service = $session->get_service('org.bluez');
+    my $path = '/';
+    my $object_manager_interface = 'org.freedesktop.DBus.ObjectManager';
+    my $object = $service->get_object($path, $object_manager_interface);
+    use Data::Dumper;
+    my $items =  $object->GetManagedObjects;
+    my @paths_tx;
+    for my $key (keys %$items) {
+        my $item = $items->{$key}{'org.bluez.GattCharacteristic1'};
+        if (!defined $item) {
+            next;
+        }
+        if ($item->{UUID} eq '0000ae01-0000-1000-8000-00805f9b34fb') {
+            push @paths_tx, $key;
+        }
+    }
+    $self->_cat_printers([map { Exd::DeviceToCatPrinter->new(path => $_) } sort {$a cmp $b} @paths_tx]);
 }
 
 sub start($self) {
@@ -81,9 +117,13 @@ sub start($self) {
     Glib::Timeout->add(1000, sub {
         eval {
             $self->_read_usb_printers;
+            $self->_read_cat_printers;
             $self->_read_bluetooth_printers;
             $self->_update_box;
         };
+        if ($@) {
+            warn $@;
+        }
         return 1;
     });
     $window->present;
@@ -98,6 +138,9 @@ sub _update_box($self) {
     }
     for my $device ($self->_usb_printers->@*) {
         $self->_usb_printer_print_to_box($device, $box);
+    }
+    for my $device ($self->_cat_printers->@*) {
+        $self->_cat_printer_print_to_box($device, $box);
     }
     $window->set_child($box);
 }

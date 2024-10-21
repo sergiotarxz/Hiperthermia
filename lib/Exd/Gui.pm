@@ -254,6 +254,9 @@ sub device_hash_to_object( $self, $device_hash ) {
         },
         bluetooth => sub {
             return Exd::DeviceToBluetooth->new(%$device_hash);
+        },
+        'cat-printer' => sub {
+            return Exd::DeviceToCatPrinter->new(%$device_hash);
         }
     );
     my $sub = $dispatch_table{$type};
