@@ -82,7 +82,6 @@ sub print($self) {
     seek $fh, 0xa, 0;
     read $fh, my $offset, 4;
     $offset = unpack 'V', $offset;
-    say $offset;
     seek( $fh, $offset, 0 );
     while ( 0 != read $fh, my $read, int( 384 / 8 ) ) {
         $read =

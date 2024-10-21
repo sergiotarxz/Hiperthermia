@@ -275,9 +275,8 @@ sub _on_run_script( $self, $instance_id, $exd_dir, $device, $verbose = 1 ) {
     my ( $stdout, $stderr, $exit ) = capture {
         eval { $exd->execute($printer); };
         if ($@) {
-            die $@;
             if ($verbose) {
-                $self->_log( $@ . "\n" );
+                $self->_log( $instance_id, $@ . "\n" );
             }
         }
     };
