@@ -18,7 +18,6 @@ has output_file => (
 has current_image => ( is => 'rw', );
 
 sub image( $self, $image ) {
-    $image->grayscale;
     my $current_image = $self->current_image;
 
     if ( !defined $current_image ) {

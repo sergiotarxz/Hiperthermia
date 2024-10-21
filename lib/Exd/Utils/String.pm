@@ -10,13 +10,13 @@ use Encode qw/decode/;
 
 sub print_text($class, $text, $font, $font_size) {
     my $height;
-    my $surface = Cairo::ImageSurface->create( 'argb32', 380, 500 );
+    my $surface = Cairo::ImageSurface->create( 'argb32', 384, 500 );
     my $cr      = Cairo::Context->create($surface);
     my $layout = Pango::Cairo::create_layout($cr);
     my $context = $layout->get_context;
     my $metrics = $context->get_metrics($font, undef);
     $height = ($metrics->get_ascent + $metrics->get_descent + $layout->get_spacing) / 1024;
-    my @lines = $class->_split_text_lines( $text, 380, $font, $font_size );
+    my @lines = $class->_split_text_lines( $text, 384, $font, $font_size );
     my $current_image;
     my $tempdir = Path::Tiny->tempdir;
     my $i = 0;
@@ -24,11 +24,11 @@ sub print_text($class, $text, $font, $font_size) {
         my $file    = $tempdir->child("result-@{[$i++]}.png");
         my $current_line = shift @lines;
         
-        my $surface = Cairo::ImageSurface->create( 'argb32', 380, $height );
+        my $surface = Cairo::ImageSurface->create( 'argb32', 384, $height );
         my $cr      = Cairo::Context->create($surface);
         $cr->set_source_rgb( 1, 1, 1 );
 
-        $cr->rectangle( 0, 0, 380, $height );
+        $cr->rectangle( 0, 0, 384, $height );
 
         $cr->fill;
         $cr->set_source_rgb( 0, 0, 0 );
@@ -112,7 +112,7 @@ sub _split_text_lines( $class, $text, $max_width, $font, $font_size ) {
             $i++;
         }
     }
-    my $surface = Cairo::ImageSurface->create( 'argb32', 380, 100 );
+    my $surface = Cairo::ImageSurface->create( 'argb32', 384, 100 );
     my $cr      = Cairo::Context->create($surface);
     my $layout  = Pango::Cairo::create_layout($cr);
     $layout->set_font_description($font);

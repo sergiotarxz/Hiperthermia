@@ -252,7 +252,7 @@ sub _populate_preview( $self, $box_editor_preview ) {
     $self->_preview_widget($preview_picture);
     my $preview_scroll_window = Gtk4::ScrolledWindow->new;
     $preview_scroll_window->set_child($preview_picture);
-    $preview_scroll_window->set_property( 'width-request', 380 );
+    $preview_scroll_window->set_property( 'width-request', 384 );
     $box_editor_preview->append($preview_scroll_window);
     $self->_generate_preview_file();
 }
@@ -308,7 +308,7 @@ sub receive_packet( $self, $packet ) {
         $data =~ s/\s+$//;
         $data =~ s/^\s+//;
         if ( $data =~ /^\s*$/ ) {
-            next;
+            return;
         }
         $data .= "\n";
         $self->_add_to_log($data);

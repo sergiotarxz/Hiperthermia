@@ -36,11 +36,14 @@ sub qr( $self, $url ) {
     $self->print_text( $url, 20 );
 }
 
-sub image( $self, $file ) {
-    my $image       = Exd::Utils::get_gd_image($file);
+sub image( $self, $image ) {
+    $image = ''.$image if ref $image && $image->isa('Path::Tiny');
+    if (!ref $image) {
+        $image = Exd::Utils::get_gd_image($image);
+    }
     my $width       = $image->width;
     my $height      = $image->height;
-    my $dest_width  = 380;
+    my $dest_width  = 384;
     my $dest_height = $dest_width * ( $height / $width );
     my $image_dest  = GD::Image->new( $dest_width, $dest_height );
     $image_dest->copyResampled( $image, 0, 0, 0, 0, $dest_width, $dest_height,
@@ -65,6 +68,12 @@ sub image( $self, $file ) {
         my ($alpha) = $image_final->colorAllocateAlpha( 0, 0, 0, 127 );
         $image_final->colorDeallocate($alpha);
         $image_final->colorAllocate( 255, 255, 255 );
+        my $tempdir = Path::Tiny->tempdir;
+        my $image_file_in = $tempdir->child('in.png');
+        $image_final->_file(''.$image_file_in);
+        my $image_file_out = $tempdir->child('out.png');
+        die 'Cannot convert' if system (qw/convert/, $image_file_in, qw/-resize 384x -dither FloydSteinberg -remap pattern:gray50 -monochrome/, $image_file_out);
+        $image_final = Exd::Utils::get_gd_image($image_file_out.'');
         my $device = $self->device;
         $device->image($image_final);
     }
@@ -77,7 +86,7 @@ sub print_text( $self, $text, $font_size ) {
         $self->font . ' ' . ( $font_size - ( 2 * 50 / 30 ) ) );
     my $device = $self->device;
     my $img = Exd::Utils::String->print_text($text, $font, $font_size);
-    $device->image($img);
+    $self->image($img);
 }
 
 sub _font_to_weight ($self, $font) {
