@@ -22,6 +22,14 @@ sub MIGRATIONS {
         sub ($exd, $dbh) {
             my $fontconfig = Exd::FileFormat::Fontconfig->new(exd => $exd);
             $fontconfig->migration1;
+        },
+        'CREATE TABLE font_hash_to_name (
+            hash TEXT NOT NULL PRIMARY KEY,
+            name TEXT NOT NULL
+        );',
+        sub ($exd, $dbh) {
+            my $fontconfig = Exd::FileFormat::Fontconfig->new(exd => $exd);
+            $fontconfig->migration2;
         }
     );
 }

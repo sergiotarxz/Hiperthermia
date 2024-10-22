@@ -19,6 +19,7 @@ use Exd::FileFormat::Fontconfig;
 
 has dir => ( is => 'rw' );
 has _fontconfig => (is => 'lazy');
+has dbh => (is => 'lazy');
 
 sub _build__fontconfig($self) {
     return Exd::FileFormat::Fontconfig->new(exd => $self);
@@ -61,7 +62,7 @@ sub _image_hashes($self) {
 sub image_hashes_to_label($self) {
     my %images;
     for my $image_hash ( $self->_image_hashes->@* ) {
-        my $dbh    = $self->_dbh;
+        my $dbh    = $self->dbh;
         my $hashes = $dbh->selectall_arrayref(
             'SELECT label FROM label_to_image_hash WHERE hash = ?',
             {Slice => {}}, $image_hash );
@@ -70,12 +71,12 @@ sub image_hashes_to_label($self) {
     return \%images;
 }
 
-sub _dbh($self) {
+sub _build_dbh($self) {
     return Exd::FileFormat::DB->connect( $self );
 }
 
 sub _register_label( $self, $label, $sha_image ) {
-    my $dbh = $self->_dbh;
+    my $dbh = $self->dbh;
     eval {
         $dbh->do(
             'INSERT INTO label_to_image_hash (label, hash) VALUES (?, ?);',
@@ -91,7 +92,7 @@ sub get_image_gd_from_label ( $self, $label ) {
 }
 
 sub _get_hash_from_label($self, $label) {
-    my $dbh = $self->_dbh;
+    my $dbh = $self->dbh;
     my $row = $dbh->selectrow_hashref(
         'SELECT hash FROM label_to_image_hash WHERE label = ?',
         {}, $label );
@@ -141,7 +142,7 @@ sub from_zip_file( $class, $zip_file ) {
 
 sub execute( $self, $printer ) {
     my $script = $self->get_script;
-    $self->_dbh;
+    $self->dbh;
     my $sub =
       eval
 'use v5.40.0; use strict; use warnings; use utf8; no Carp::Always; use Cairo; use Pango;'

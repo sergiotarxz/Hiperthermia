@@ -14,6 +14,7 @@ use Net::DBus;
 has path          => ( is => 'ro', required => 1 );
 has current_image => ( is => 'rw', );
 has _gatt         => ( is => 'lazy' );
+has _device       => ( is => 'lazy' );
 
 sub image( $self, $image ) {
     my $current_image = $self->current_image;
@@ -40,21 +41,42 @@ sub serialize($self) {
     return $hash;
 }
 
+sub _build__device($self) {
+    my $session     = Net::DBus->system;
+    my $service     = $session->get_service('org.bluez');
+    my $device_path = $self->path =~ s{/service.*$}{}r;
+    return $service->get_object( $device_path, 'org.bluez.Device1' );
+}
+
 sub _build__gatt($self) {
     my $session = Net::DBus->system;
     my $service = $session->get_service('org.bluez');
-    my $gatt_characteristic_1 =
-      $service->get_object( $self->path, 'org.bluez.GattCharacteristic1' );
+    return $service->get_object( $self->path, 'org.bluez.GattCharacteristic1' );
+}
+
+sub try_to_connect($self) {
+    my $device_api            = $self->_device;
+    say $device_api->Connected;
+    return if $device_api->Connected; 
+    $device_api->Connect;
+
+    for (my $i = 0; $i < 3; $i++) {
+        sleep 1;
+        return if $device_api->Connected; 
+    }
+    die 'Unable to connect to Cat Printer';
 }
 
 sub print($self) {
     my $gatt_characteristic_1 = $self->_gatt;
-    my $tempdir               = Path::Tiny->tempdir;
-    my $in                    = $tempdir->child('in.png');
-    my $out                   = $tempdir->child('out.bmp');
+    $self->try_to_connect;
+    my $tempdir = Path::Tiny->tempdir;
+    my $in      = $tempdir->child('in.png');
+    my $out     = $tempdir->child('out.bmp');
     $self->current_image->_file( '' . $in );
     die 'Couldn\'t invert image'
-      if system qw/convert -flop -rotate 180/, $in, qw/-negate -monochrome/, $out;
+      if system qw/convert -flop -rotate 180/, $in, qw/-negate -monochrome/,
+      $out;
     open my $fh, '<', $out;
     $self->_send_command(
         $self->_bytestring(
@@ -63,10 +85,7 @@ sub print($self) {
     );
     $self->_send_command(
         $self->_make_command( 0xa4, $self->_bytestring(50) ) );
-    $self->_send_command(
-        $self->_make_command( 0xa4, $self->_bytestring(50) ) );
-    $self->_send_command(
-        $self->_make_command( 0xbd, $self->_bytestring(40) ) );
+    $self->_send_command( $self->_make_command( 0xbd, $self->_bytestring(5) ) );
     $self->_send_command(
         $self->_make_command( 0xaf, $self->_bytestring( 0x00, 0x40 ) ) );
     $self->_send_command(
@@ -78,6 +97,7 @@ sub print($self) {
     $buffer .=
       $self->_bytestring( 0xaa, 0x55, 0x17, 0x38, 0x44, 0x5f, 0x5f, 0x5f, 0x44,
         0x38, 0x2c );
+    $buffer .= $self->_make_command( 0xa0, $self->_bytestring( 255, 0x00 ) );
 
     seek $fh, 0xa, 0;
     read $fh, my $offset, 4;
@@ -98,7 +118,7 @@ sub print($self) {
     $self->_flush( \$buffer, $mtu );
 }
 
-sub _reverse_byte($self, $i) {
+sub _reverse_byte( $self, $i ) {
     $i = ( ( $i & 0b10101010 ) >> 1 ) | ( ( $i & 0b01010101 ) << 1 );
     $i = ( ( $i & 0b11001100 ) >> 2 ) | ( ( $i & 0b00110011 ) << 2 );
     return ( ( $i & 0b11110000 ) >> 4 ) | ( ( $i & 0b00001111 ) << 4 );
