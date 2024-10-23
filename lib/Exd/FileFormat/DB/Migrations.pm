@@ -28,8 +28,13 @@ sub MIGRATIONS {
             name TEXT NOT NULL
         );',
         sub ($exd, $dbh) {
-            my $fontconfig = Exd::FileFormat::Fontconfig->new(exd => $exd);
-            $fontconfig->migration2;
+            eval {
+                my $fontconfig = Exd::FileFormat::Fontconfig->new(exd => $exd);
+                $fontconfig->migration2;
+            };
+            if ($@) {
+                warn $@;
+            }
         }
     );
 }

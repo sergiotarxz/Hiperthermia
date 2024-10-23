@@ -18,10 +18,10 @@ use Exd::FileFormat::DB;
 use Exd::FileFormat::Fontconfig;
 
 has dir => ( is => 'rw' );
-has _fontconfig => (is => 'lazy');
+has fontconfig => (is => 'lazy');
 has dbh => (is => 'lazy');
 
-sub _build__fontconfig($self) {
+sub _build_fontconfig($self) {
     return Exd::FileFormat::Fontconfig->new(exd => $self);
 }
 
@@ -150,7 +150,7 @@ sub execute( $self, $printer ) {
     if ($@) {
         die $@;
     }
-    $self->_fontconfig->set_current;
+    $self->fontconfig->set_current;
     $sub->( $self, $printer );
 }
 

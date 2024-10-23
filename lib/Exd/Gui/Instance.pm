@@ -19,7 +19,7 @@ has window        => ( is => 'rw' );
 has _editor       => ( is => 'rw', );
 has _safe_to_exit => ( is => 'rw', default => sub { 1 } );
 has device        => ( is => 'rw' );
-has _file_format => (
+has file_format => (
     is      => 'rw',
     default => sub {
         my $tmp = Exd::FileFormat->new_tmp;
@@ -62,6 +62,9 @@ sub start( $self, $exd_file ) {
 
     $win->set_show_menubar(1);
     $self->window($win);
+    if ( defined $exd_file ) {
+        $self->_open_file($exd_file);
+    }
     my $box_vertical = Gtk4::Box->new( 'vertical', 10 );
     $self->_create_popover_menu($box_vertical);
     my $execute_log    = Gtk4::TextView->new;
@@ -148,9 +151,6 @@ sub start( $self, $exd_file ) {
     $execute_log_window->set_child($execute_log);
     $box_vertical->append($execute_log_window);
     $win->set_child($box_vertical);
-    if ( defined $exd_file ) {
-        $self->_open_file($exd_file);
-    }
     $win->present;
 }
 
@@ -217,7 +217,7 @@ sub _populate_editor( $self, $box_editor_preview ) {
             my $end_iter   = $buffer->get_end_iter;
             my $script     = $buffer->get_text( $begin_iter, $end_iter, 0 );
 
-            $self->_file_format->set_script($script);
+            $self->file_format->set_script($script);
             $self->_generate_preview_file(0);
         }
     );
@@ -243,8 +243,10 @@ sub _populate_editor_and_preview( $self, $box_vertical ) {
 
 sub _update_editor_buffer($self) {
     my $editor = $self->_editor;
-    my $buffer = $editor->get_buffer();
-    $buffer->set_text( $self->_file_format->get_script, -1 );
+    if (defined $editor) {
+        my $buffer = $editor->get_buffer();
+        $buffer->set_text( $self->file_format->get_script, -1 );
+    }
 }
 
 sub _populate_preview( $self, $box_editor_preview ) {
@@ -294,7 +296,7 @@ sub _run_script( $self, $device = undef, $verbose = 1 ) {
         {
             type => 'run_script',
             data => {
-                exd_dir => '' . $self->_file_format->dir,
+                exd_dir => '' . $self->file_format->dir,
                 device  => $device->serialize,
                 verbose => $verbose,
             }
@@ -345,13 +347,13 @@ sub _on_preview($self) {
 }
 
 sub _open_fonts_gallery($self) {
-    my $font_gallery = Exd::Gui::FontGallery->new( app => $self );
+    my $font_gallery = Exd::Gui::FontGallery->new( instance => $self );
     $font_gallery->start;
 }
 
 sub _create_gallery_image( $self, $hash ) {
     my $picture    = Gtk4::Picture->new;
-    my $image_file = $self->_file_format->get_image($hash);
+    my $image_file = $self->file_format->get_image($hash);
     $picture->set_property( 'width-request',  180 );
     $picture->set_property( 'height-request', 180 );
     $picture->set_content_fit('fill');
@@ -391,7 +393,7 @@ sub _open_gallery($self) {
                                 "$file is not png." );
                             return;
                         }
-                        $self->_file_format->add_png_image(
+                        $self->file_format->add_png_image(
                             path($file)->slurp_raw, $label );
                         $buffer->set_text( '', -1 );
                         $self->_update_gallery_images( $window,
@@ -416,7 +418,7 @@ sub _open_gallery($self) {
 }
 
 sub _update_gallery_images( $self, $window, $images_scroll ) {
-    my %image_hashes_to_label = $self->_file_format->image_hashes_to_label->%*;
+    my %image_hashes_to_label = $self->file_format->image_hashes_to_label->%*;
     my $gallery_box           = Gtk4::Box->new( 'vertical', 10 );
     my $i                     = 0;
     my $row_image;
@@ -432,14 +434,14 @@ sub _update_gallery_images( $self, $window, $images_scroll ) {
             $copy->signal_connect(
                 'clicked',
                 sub {
-                    $self->_set_clipboard("\$exd->get_image('$hash')");
+                    $self->set_clipboard("\$exd->get_image('$hash')");
                     $window->close;
                 }
             );
             $copy_gd->signal_connect(
                 'clicked',
                 sub {
-                    $self->_set_clipboard("\$exd->get_image_gd('$hash')");
+                    $self->set_clipboard("\$exd->get_image_gd('$hash')");
                     $window->close;
                 }
             );
@@ -463,7 +465,7 @@ sub _update_gallery_images( $self, $window, $images_scroll ) {
             $copy->signal_connect(
                 'clicked',
                 sub {
-                    $self->_set_clipboard(
+                    $self->set_clipboard(
                         "\$exd->get_image_from_label('$label')");
                     $window->close;
                 }
@@ -471,7 +473,7 @@ sub _update_gallery_images( $self, $window, $images_scroll ) {
             $copy_gd->signal_connect(
                 'clicked',
                 sub {
-                    $self->_set_clipboard(
+                    $self->set_clipboard(
                         "\$exd->get_image_gd_from_label('$label')");
                     $window->close;
                 }
@@ -497,7 +499,7 @@ sub _get_row_image( $self, $i, $gallery_box, $row_image ) {
     return $row_image;
 }
 
-sub _set_clipboard( $self, $text ) {
+sub set_clipboard( $self, $text ) {
     my $display   = Gdk::Display::get_default();
     my $clipboard = $display->get_clipboard;
     my $wrapper =
@@ -506,7 +508,7 @@ sub _set_clipboard( $self, $text ) {
 }
 
 sub _save_as_action($self) {
-    my $file_format = $self->_file_format;
+    my $file_format = $self->file_format;
     my $dialog      = Gtk4::FileDialog->new;
     $dialog->set_initial_name('project.exd');
     $dialog->save(
@@ -523,7 +525,7 @@ sub _save_as_action($self) {
 }
 
 sub _open_action($self) {
-    my $file_format = $self->_file_format;
+    my $file_format = $self->file_format;
     my $dialog      = Gtk4::FileDialog->new;
     $dialog->set_initial_name('project.exd');
     my $window = $self->window;
@@ -561,13 +563,13 @@ sub _open_file( $self, $file ) {
     my $window = $self->window;
     $window->set_title(
         "Exd (Thermal Printer) " . path( $self->_save_path )->basename );
-    $self->_file_format( Exd::FileFormat->from_zip_file($file) );
+    $self->file_format( Exd::FileFormat->from_zip_file($file) );
     $self->_update_editor_buffer;
 }
 
 sub _save_action($self) {
     my $instance_id = $self->instance_id;
-    my $file_format = $self->_file_format;
+    my $file_format = $self->file_format;
     my $dialog      = Gtk4::FileDialog->new;
     if ( defined $self->_save_path ) {
         $self->_send_save_request( $file_format->dir . '', $self->_save_path );

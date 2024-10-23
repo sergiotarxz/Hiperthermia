@@ -222,23 +222,31 @@ sub _on_run_script_packet( $self, $instance_id, $json ) {
       $json->@{ 'exd_dir', 'device', 'verbose' };
     $device = $self->device_hash_to_object($device);
 
-    #    if (   $self->_last_script_run_pid
-    #        && $self->_last_script_run_device->isa('Exd::DeviceToImage')
-    #        && !$verbose )
-    #    {
-    #        kill 'KILL', $self->_last_script_run_pid;
-    #    }
-    #    $self->_last_script_run_device($device);
+    my ($read, $write);
+    pipe $read, $write;
+
     my $new_pid = fork;
     if ( !$new_pid ) {
-        eval {
-            $self->_on_run_script( $instance_id, path($exd_dir), $device,
-                $verbose );
-        };
-        if ($@) {
-            warn $@;
-        }
+        open STDOUT, '>&', $write;
+        open STDERR, '>&', $write;
+        $self->_on_run_script( $instance_id, path($exd_dir), $device,
+            $verbose );
+        STDOUT->flush;
+        $write->flush;
+        close $read;
         exit;
+    }
+    close $write;
+    if ($verbose) {
+        my $log_getter_pid = fork;
+        if (!$log_getter_pid) {
+            $self->_log($instance_id, '### STARTED EXECUTION ###');
+            while (my $line = <$read>) {
+                $self->_log($instance_id, $line);
+            }
+            $self->_log($instance_id, '### TERMINATED EXECUTION ###');
+            exit;
+        }
     }
     $self->_last_script_run_pid($new_pid);
 }
@@ -268,23 +276,10 @@ sub device_hash_to_object( $self, $device_hash ) {
 
 sub _on_run_script( $self, $instance_id, $exd_dir, $device, $verbose = 1 ) {
     my $printer = Exd::Printer->new( device => $device );
-    local $| = 1;
 
     my $exd = Exd::FileFormat->new( dir => $exd_dir );
 
-    my ( $stdout, $stderr, $exit ) = capture {
-        eval { $exd->execute($printer); };
-        if ($@) {
-            if ($verbose) {
-                $self->_log( $instance_id, $@ . "\n" );
-            }
-        }
-    };
-
-    if ($verbose) {
-        $self->_log( $instance_id, $stdout . "\n" );
-        $self->_log( $instance_id, $stderr . "\n" );
-    }
+    $exd->execute($printer);
 }
 
 sub _monitor_run($self) {

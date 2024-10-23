@@ -27,11 +27,27 @@ sub restore_system_config($self) {
 }
 
 sub list_fonts($self) {
-    return $self->_list_fonts_c;
+    my $fonts = $self->_list_fonts_c($self->_font_dir->child('dir'));
+    return $fonts;
 }
 
 sub _font_dir($self) {
     return $self->exd->dir->child('fonts');
+}
+
+sub import_font($self, $file) {
+    my $exd_font_dir = $self->_font_dir->child('dir');
+    my $font_file = path($file);
+    my $sha = sha256_hex $font_file->slurp_raw;
+    system 'cp', '-v', $font_file, $exd_font_dir->child($sha);
+    my $name = $font_file->basename;
+    $name =~ s/\..*?$//;
+    eval {
+        $self->_add_font_to_database($name, $sha);
+    };
+    if ($@) {
+        warn $@;
+    }
 }
 
 sub migration1($self) {
@@ -106,10 +122,15 @@ _set_current_c(SV *self, char *font_dir) {
 }
 
 AV *
-_list_fonts_c(SV *self) {
+_list_fonts_c(SV *self, char *font_dir) {
     AV *return_array = newAV();
-    FcConfig *config = FcConfigGetCurrent();
+    FcConfig *config = FcConfigCreate();
+    FcConfigAppFontAddDir(config, font_dir);
+    FcConfigBuildFonts(config);
     FcFontSet *fonts = FcConfigGetFonts(config, FcSetApplication);
+    if (fonts == NULL) {
+        return return_array;
+    }
     for (int i = 0; i < fonts->nfont; i++) {
         FcPattern *pattern = fonts->fonts[i];
         FcChar8 *family;
@@ -120,10 +141,10 @@ _list_fonts_c(SV *self) {
         FcPatternGetString(pattern, FC_FILE, 0, &file);
         char *familyKey;
         HV *hash = newHV();
-        SV *hash_ref = newRV_inc((SV *) hash);
-        hv_stores(hash, "family", newRV_inc(sv_2mortal(newSVpv(family, 0))));
-        hv_stores(hash, "style",  newRV_inc(sv_2mortal(newSVpv(style, 0))));
-        hv_stores(hash, "file",   newRV_inc(sv_2mortal(newSVpv(file, 0))));
+        SV *hash_ref = newRV_noinc((SV *) hash);
+        hv_stores(hash, "family", newSVpv(family, 0));
+        hv_stores(hash, "style",  newSVpv(style, 0));
+        hv_stores(hash, "file",   newSVpv(file, 0));
         av_push(return_array, hash_ref);
     }
     return return_array;

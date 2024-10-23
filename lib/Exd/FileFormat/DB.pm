@@ -38,6 +38,7 @@ sub _migrate {
     my $dbh   = shift;
     local $dbh->{RaiseError} = 0;
     local $dbh->{PrintError} = 0;
+    say 'Trying to migrate';
     my @migrations = Exd::FileFormat::DB::Migrations::MIGRATIONS();
     if ( $class->get_current_migration($dbh) > @migrations ) {
         warn "Something happened there, wrong migration number.";
@@ -47,6 +48,7 @@ sub _migrate {
         return;
     }
     $class->_apply_migrations( $exd, $dbh, \@migrations );
+    say 'Database migrated';
 }
 
 sub _apply_migrations {
