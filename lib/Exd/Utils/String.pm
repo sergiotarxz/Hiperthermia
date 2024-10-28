@@ -114,6 +114,12 @@ sub _split_text_lines( $class, $text, $max_width, $font, $font_size ) {
     }
     my $surface = Cairo::ImageSurface->create( 'argb32', 384, 100 );
     my $cr      = Cairo::Context->create($surface);
+    $cr->set_source_rgb( 1, 1, 1 );
+
+    $cr->rectangle( 0, 0, 384, 100 );
+
+    $cr->fill;
+
     my $layout  = Pango::Cairo::create_layout($cr);
     $layout->set_font_description($font);
     while (@lines) {

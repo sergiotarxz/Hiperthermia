@@ -178,6 +178,7 @@ sub _daemon_bluetooth_search_iteration($self) {
         my $search = Net::Bluetooth::sdp_search($address, "1101", "");
         if (defined $search && defined $search->{RFCOMM}) {
             say "$devices->{$address}:$address supports Serial Port and may be a printer, the port is:  $search->{RFCOMM}";
+            say $devices->{$address};
             push @return, Exd::DeviceToBluetooth->new(name => $devices->{$address}, address => $address, port => $search->{RFCOMM});
         }
     }

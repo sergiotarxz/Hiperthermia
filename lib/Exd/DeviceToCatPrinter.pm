@@ -97,7 +97,7 @@ sub print($self) {
     $buffer .=
       $self->_bytestring( 0xaa, 0x55, 0x17, 0x38, 0x44, 0x5f, 0x5f, 0x5f, 0x44,
         0x38, 0x2c );
-    $buffer .= $self->_make_command( 0xa0, $self->_bytestring( 255, 0x00 ) );
+#    $buffer .= $self->_make_command( 0xa0, $self->_bytestring( 255, 0x00 ) );
 
     seek $fh, 0xa, 0;
     read $fh, my $offset, 4;

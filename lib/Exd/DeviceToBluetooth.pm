@@ -24,13 +24,11 @@ has port => (
     required => 1,
 );
 
-has name => (
-    is => 'ro',
-);
+has name => ( is => 'ro', );
 
 has _guts_device => ( is => 'rw' );
 
-has _tempdir => ( is => 'rw', );
+has _tempdir   => ( is => 'rw', );
 has _bluetooth => ( is => 'lazy' );
 
 sub _device($self) {
@@ -68,7 +66,7 @@ sub lf($self) {
 sub _build__bluetooth($self) {
     my $obj = Net::Bluetooth->newsocket('RFCOMM');
     $self->_try_to_connect($obj);
-    return $obj; 
+    return $obj;
 }
 
 sub _obj($self) {
@@ -86,21 +84,22 @@ sub print($self) {
     close $fh;
 }
 
-sub _try_to_connect($self, $obj, $retries = 3) {
+sub _try_to_connect( $self, $obj, $retries = 3 ) {
     if ( 0 == $obj->connect( $self->address, $self->port ) ) {
         return;
     }
-    if ($retries == 0) {
+    if ( $retries == 0 ) {
         die 'Unable to connect to bluetooth';
     }
     sleep 1;
-    return $self->_try_to_connect($obj, $retries - 1);
+    return $self->_try_to_connect( $obj, $retries - 1 );
 }
+
 sub serialize($self) {
     my $hash = {};
     $hash->{address} = $self->address;
-    $hash->{port} = $self->port;
-    if (defined $self->name) {
+    $hash->{port}    = $self->port;
+    if ( defined $self->name ) {
         $hash->{name} = $self->name;
     }
     $hash->{type} = 'bluetooth';
@@ -108,17 +107,22 @@ sub serialize($self) {
 }
 
 sub devices_from_cache($class) {
-    my $dbh = Exd::DB->connect;
-    my @devices = map { $class->new($_) } $dbh->selectall_arrayref('SELECT address, name, port FROM cached_bluetooth_printers;', {Slice => {}})->@*;
+    my $dbh     = Exd::DB->connect;
+    my @devices = map {
+        $class->new($_)
+    } $dbh->selectall_arrayref(
+        'SELECT address, name, port FROM cached_bluetooth_printers;',
+        { Slice => {} } )->@*;
     return \@devices;
 }
 
-sub cache_printers($class, $devices) {
-    if (scalar @$devices == 0) {
+sub cache_printers( $class, $devices ) {
+    if ( scalar @$devices == 0 ) {
         return;
     }
-    my $insert_query = 'INSERT INTO cached_bluetooth_printers (address, name, port) VALUES ';
-    for (my $i = 0; $i < scalar @$devices; $i++) {
+    my $insert_query =
+      'INSERT INTO cached_bluetooth_printers (address, name, port) VALUES ';
+    for ( my $i = 0 ; $i < scalar @$devices ; $i++ ) {
         $insert_query .= ' (?, ?, ?),';
     }
     $insert_query =~ s/,$/;/;
@@ -127,7 +131,7 @@ sub cache_printers($class, $devices) {
     my @params = map { $_->address, $_->name, $_->port } @$devices;
     eval {
         $dbh->do('DELETE FROM cached_bluetooth_printers;');
-        $dbh->do($insert_query, {}, @params);
+        $dbh->do( $insert_query, {}, @params );
         $dbh->commit;
     };
     if ($@) {
