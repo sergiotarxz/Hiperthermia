@@ -17,18 +17,18 @@ use Exd::DeviceToBluetooth;
 use Exd::DeviceToRawFile;
 use Exd::DeviceToCatPrinter;
 
-has app => (is => 'ro', required => 1);
-has instance => (is => 'ro', required => 1);
-has on_close => ( is => 'ro', required => 1 );
-has _pid_daemon => (is => 'rw');
-has _read_from_daemon => (is => 'rw');
-has _write_to_app => (is => 'rw');
-has _select => ( is => 'lazy', );
-has _window => ( is => 'rw' );
+has app                 => ( is => 'ro', required => 1 );
+has instance            => ( is => 'ro', required => 1 );
+has on_close            => ( is => 'ro', required => 1 );
+has _pid_daemon         => ( is => 'rw' );
+has _read_from_daemon   => ( is => 'rw' );
+has _write_to_app       => ( is => 'rw' );
+has _select             => ( is => 'lazy', );
+has _window             => ( is => 'rw' );
 has _bluetooth_printers => ( is => 'rw', default => sub { [] } );
-has _usb_printers => ( is => 'rw', default => sub { [] });
-has _cat_printers => ( is => 'rw', default => sub { [] });
-has _stop_timeout => ( is => 'rw' );
+has _usb_printers       => ( is => 'rw', default => sub { [] } );
+has _cat_printers       => ( is => 'rw', default => sub { [] } );
+has _stop_timeout       => ( is => 'rw' );
 
 sub _build__select($self) {
     return IO::Select->new;
@@ -38,123 +38,208 @@ sub _read_bluetooth_printers($self) {
     my @fhs = $self->_select->can_read(0);
     for my $fh (@fhs) {
         $fh->blocking(0);
-        while (defined(my $line = <$fh>)) {
-            my @return = map {$self->app->device_hash_to_object($_)} @{JSON::from_json($line)};
-            $self->_bluetooth_printers(\@return);
-            Exd::DeviceToBluetooth->cache_printers($self->_bluetooth_printers);
+        while ( defined( my $line = <$fh> ) ) {
+            my @return = map { $self->app->device_hash_to_object($_) }
+              @{ JSON::from_json($line) };
+            $self->_bluetooth_printers( \@return );
+            Exd::DeviceToBluetooth->cache_printers(
+                $self->_bluetooth_printers );
         }
     }
 }
 
-sub _usb_printer_print_to_box($self, $device, $box) {
+sub _usb_printer_print_to_box( $self, $device, $box ) {
     my $window = $self->_window;
-    my $button = Gtk4::Button->new_with_label($device->output_file);
-    $button->signal_connect('clicked', sub {
-        $self->instance->device($device);
-        $window->close;
-    });
+    my $button = Gtk4::Button->new_with_label( $device->output_file );
+    $button->signal_connect(
+        'clicked',
+        sub {
+            $self->instance->device($device);
+            $window->close;
+        }
+    );
     $box->append($button);
 }
 
-sub _cat_printer_print_to_box($self, $device, $box) {
+sub _cat_printer_print_to_box( $self, $device, $box ) {
     my $window = $self->_window;
-    my $button = Gtk4::Button->new_with_label($device->path);
-    $button->signal_connect('clicked', sub {
-        $self->instance->device($device);
-        $window->close;
-    });
+    my $button = Gtk4::Button->new_with_label( $device->path );
+    $button->signal_connect(
+        'clicked',
+        sub {
+            $self->instance->device($device);
+            $window->close;
+        }
+    );
     $box->append($button);
 }
 
-sub _bluetoth_printer_print_to_box($self, $device, $box) {
+sub _bluetoth_printer_print_to_box( $self, $device, $box ) {
     my $window = $self->_window;
-    my $button = Gtk4::Button->new_with_label($device->name.':'.$device->address);
-    $button->signal_connect('clicked', sub {
-        $self->instance->device($device);
-        $window->close;
-    });
+    my $button =
+      Gtk4::Button->new_with_label( $device->name . ':' . $device->address );
+    $button->signal_connect(
+        'clicked',
+        sub {
+            $self->instance->device($device);
+            $window->close;
+        }
+    );
     $box->append($button);
 }
+
 sub _read_usb_printers($self) {
-    my @printers = map { Exd::DeviceToRawFile->new(output_file => $_) } glob '/dev/usb/lp*';
-    $self->_usb_printers(\@printers);
+    my @printers = map { Exd::DeviceToRawFile->new( output_file => $_ ) }
+      glob '/dev/usb/lp*';
+    $self->_usb_printers( \@printers );
+}
+
+sub _device_api( $self, $path ) {
+    my $session = Net::DBus->system( private => 1 );
+    my $service = $session->get_service('org.bluez');
+    return $service->get_object( $path, 'org.bluez.Device1' );
+}
+
+has _pid_read_special_cat_printer => ( is => 'rw' );
+
+sub _try_to_connect_difficult_cat_printer_devices( $self, $key, $device ) {
+    if ( defined $device && $device->{Name} eq 'SC05-6F4C' ) {
+        my $device_api = $self->_device_api($key);
+        if ( $device_api->Connected ) {
+            return;
+        }
+        $device_api->get_service->get_bus->get_connection->disconnect;
+        if ( defined $self->_pid_read_special_cat_printer && kill 0,
+            $self->_pid_read_special_cat_printer )
+        {
+            # Ignoring if there is a fork running.
+            return;
+        }
+        $self->_pid_read_special_cat_printer(fork);
+        if ( !$self->_pid_read_special_cat_printer ) {
+            my $device_api = $self->_device_api($key);
+            eval {
+                $device_api->CancelPairing;
+                sleep 1;
+            };
+            if ($@) {
+                warn $@;
+            }
+            eval {
+                $device_api->Pair;
+                sleep 1;
+            };
+            if ($@) {
+                warn $@;
+            }
+            eval {
+                $device_api->Connect;
+                sleep 1;
+            };
+            if ($@) {
+                warn $@;
+            }
+            $device_api->get_service->get_bus->get_connection->disconnect;
+            exit;
+        }
+    }
 }
 
 sub _read_cat_printers($self) {
-    my $session = Net::DBus->system;
-    my $service = $session->get_service('org.bluez');
-    my $path = '/';
+    my $session                  = Net::DBus->system( private => 1 );
+    my $service                  = $session->get_service('org.bluez');
+    my $path                     = '/';
     my $object_manager_interface = 'org.freedesktop.DBus.ObjectManager';
-    my $object = $service->get_object($path, $object_manager_interface);
+    my $object = $service->get_object( $path, $object_manager_interface );
     use Data::Dumper;
-    my $items =  $object->GetManagedObjects;
+    my $items = $object->GetManagedObjects;
+    $object->get_service->get_bus->get_connection->disconnect;
     my @paths_tx;
-    for my $key (keys %$items) {
-        my $item = $items->{$key}{'org.bluez.GattCharacteristic1'};
-        if (!defined $item) {
+
+    for my $key ( keys %$items ) {
+        my $device = $items->{$key}{'org.bluez.Device1'};
+        my $item   = $items->{$key}{'org.bluez.GattCharacteristic1'};
+
+        {
+            next if defined $item;
+            $self->_try_to_connect_difficult_cat_printer_devices( $key,
+                $device );
+        }
+        if ( !defined $item ) {
             next;
         }
-        if ($item->{UUID} eq '0000ae01-0000-1000-8000-00805f9b34fb') {
+        if ( $item->{UUID} eq '0000ae01-0000-1000-8000-00805f9b34fb' ) {
             push @paths_tx, $key;
         }
     }
-    $self->_cat_printers([map { Exd::DeviceToCatPrinter->new(path => $_) } sort {$a cmp $b} @paths_tx]);
+    $self->_cat_printers(
+        [
+            map  { Exd::DeviceToCatPrinter->new( path => $_ ) }
+            sort { $a cmp $b } @paths_tx
+        ]
+    );
 }
 
 sub start($self) {
     $self->_start_daemon_bluetooth_search;
     my $parent_window = $self->instance->window;
-    my $window = Gtk4::Window->new;
+    my $window        = Gtk4::Window->new;
     $self->_window($window);
     $window->set_default_size( 600, 600 );
-    $window->signal_connect('close-request', sub{
-        $self->_on_close;
-        return 0;
-    });
-    $window->set_title('Printer Selection');
-    $window->set_child(Gtk4::Label->new('Searching for printers...'));
-    $self->_select->add($self->_read_from_daemon);
-    $self->_bluetooth_printers(Exd::DeviceToBluetooth->devices_from_cache);
-    Glib::Timeout->add(1000, sub {
-        return 0 if $self->_stop_timeout;
-        eval {
-            $self->_read_usb_printers;
-            $self->_read_cat_printers;
-            $self->_read_bluetooth_printers;
-            $self->_update_box;
-        };
-        if ($@) {
-            die $@;
+    $window->signal_connect(
+        'close-request',
+        sub {
+            $self->_on_close;
+            return 0;
         }
-        return 1;
-    });
+    );
+    $window->set_title('Printer Selection');
+    $window->set_child( Gtk4::Label->new('Searching for printers...') );
+    $self->_select->add( $self->_read_from_daemon );
+    $self->_bluetooth_printers( Exd::DeviceToBluetooth->devices_from_cache );
+    Glib::Timeout->add(
+        1000,
+        sub {
+            return 0 if $self->_stop_timeout;
+            eval {
+                $self->_read_usb_printers;
+                $self->_read_cat_printers;
+                $self->_read_bluetooth_printers;
+                $self->_update_box;
+            };
+            if ($@) {
+                warn $@;
+            }
+            return 1;
+        }
+    );
     $window->present;
-    $window->set_transient_for($self->instance->window);
+    $window->set_transient_for( $self->instance->window );
 }
 
 sub _update_box($self) {
-    my $window = $self->_window;
-    my $box = Gtk4::Box->new( 'vertical', 10 );
+    my $window             = $self->_window;
+    my $box                = Gtk4::Box->new( 'vertical', 10 );
     my $bluetooth_printers = $self->_bluetooth_printers;
-    for my $device ($bluetooth_printers->@*) {
-        $self->_bluetoth_printer_print_to_box($device, $box);
+    for my $device ( $bluetooth_printers->@* ) {
+        $self->_bluetoth_printer_print_to_box( $device, $box );
     }
-    for my $device ($self->_usb_printers->@*) {
-        $self->_usb_printer_print_to_box($device, $box);
+    for my $device ( $self->_usb_printers->@* ) {
+        $self->_usb_printer_print_to_box( $device, $box );
     }
-    for my $device ($self->_cat_printers->@*) {
-        $self->_cat_printer_print_to_box($device, $box);
+    for my $device ( $self->_cat_printers->@* ) {
+        $self->_cat_printer_print_to_box( $device, $box );
     }
     $window->set_child($box);
 }
 
 sub _start_daemon_bluetooth_search($self) {
-    my ($read, $write);
+    my ( $read, $write );
     pipe $read, $write;
     $self->_read_from_daemon($read);
     $self->_write_to_app($write);
     my $pid = fork;
-    if (!$pid) {
+    if ( !$pid ) {
         close $read;
         while (1) {
             $self->_daemon_bluetooth_search_iteration;
@@ -166,27 +251,37 @@ sub _start_daemon_bluetooth_search($self) {
 }
 
 sub _daemon_bluetooth_search_iteration($self) {
-#    say 'Listing bluetooth devices';
-    if (!kill 0, $self->app->parent_pid) {
+
+    #    say 'Listing bluetooth devices';
+    if ( !kill 0, $self->app->parent_pid ) {
         say 'Parent died at bluetooth search iteration, exiting...';
         exit 1;
     }
     my $devices = Net::Bluetooth::get_remote_devices;
     my @return;
-    for my $address (keys %$devices) {
-        say "Detected $devices->{$address}:$address, looking if it supports Serial Port...";
-        my $search = Net::Bluetooth::sdp_search($address, "1101", "");
-        if (defined $search && defined $search->{RFCOMM}) {
-            say "$devices->{$address}:$address supports Serial Port and may be a printer, the port is:  $search->{RFCOMM}";
+    for my $address ( keys %$devices ) {
+        next if $devices->{$address} eq 'SC05-6F4C';
+        say
+"Detected $devices->{$address}:$address, looking if it supports Serial Port...";
+        my $search = Net::Bluetooth::sdp_search( $address, "1101", "" );
+        if ( defined $search && defined $search->{RFCOMM} ) {
+            say
+"$devices->{$address}:$address supports Serial Port and may be a printer, the port is:  $search->{RFCOMM}";
             say $devices->{$address};
-            push @return, Exd::DeviceToBluetooth->new(name => $devices->{$address}, address => $address, port => $search->{RFCOMM});
+            push @return,
+              Exd::DeviceToBluetooth->new(
+                name    => $devices->{$address},
+                address => $address,
+                port    => $search->{RFCOMM}
+              );
         }
     }
-#    say 'Finishing listing bluetooth devices';
+
+    #    say 'Finishing listing bluetooth devices';
     @return = map { $_->serialize } sort { $a->name cmp $b->name } @return;
-    $self->_write_to_app->say(JSON::to_json(\@return));
+    $self->_write_to_app->say( JSON::to_json( \@return ) );
     $self->_write_to_app->flush;
-    
+
 }
 
 sub _on_close($self) {

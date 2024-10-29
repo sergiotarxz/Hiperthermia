@@ -121,7 +121,7 @@ sub print($self) {
       if system(
         qw/convert/,
         $image_file_in,
-        qw/-resize 384x -brightness-contrast +10 -dither FloydSteinberg -remap pattern:gray50/,
+        qw/-resize 384x -brightness-contrast +0.8 -dither FloydSteinberg -remap pattern:gray50/,
         $image_file_out
       );
     $image_final = Exd::Utils::get_gd_image( $image_file_out . '' );

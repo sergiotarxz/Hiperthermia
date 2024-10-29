@@ -56,7 +56,6 @@ sub _build__gatt($self) {
 
 sub try_to_connect($self) {
     my $device_api            = $self->_device;
-    say $device_api->Connected;
     return if $device_api->Connected; 
     $device_api->Connect;
 

@@ -15,6 +15,7 @@ use Glib::IO;
 use Glib::Object::Introspection;
 use Path::Tiny;
 use GD::Image;
+use Mojo::UserAgent;
 
 use IO::Select;
 use Capture::Tiny qw/capture/;
@@ -25,6 +26,7 @@ use Exd::FileFormat;
 use Exd::Gui::PrinterConfigure;
 use Exd::Gui::FontGallery;
 use Exd::Gui::Instance;
+use Exd;
 
 use JSON;
 use Net::DBus;
@@ -53,6 +55,12 @@ Glib::Object::Introspection->setup(
     package  => 'Gtk4::Source',
 );
 
+Glib::Object::Introspection->setup(
+    basename => 'Adw',
+    version  => '1',
+    package  => 'Adw',
+);
+
 has _app => ( is => 'rw', );
 
 has _select => ( is => 'lazy', );
@@ -74,10 +82,28 @@ has _first_time          => ( is => 'rw', default => sub { 1 } );
 has _last_instance_id    => ( is => 'rw', default => sub { 0 } );
 has parent_pid           => ( is => 'rw' );
 has instances            => ( is => 'rw', default => sub { return {} } );
+has _gresources_path     => ( is => 'lazy', );
+has _exd                        => ( is => 'lazy' );
 
-sub start( $self ) {
-    my $app = Gtk4::Application->new( 'me.sergiotarxz.Exd', [qw/default-flags handles-command-line handles-open/] );
-    my $bus = Net::DBus->session;
+sub _build__gresources_path($self) {
+    my $root       = path(__FILE__)->parent->parent->parent;
+    my $gresources = $root->child('resources.gresource');
+    0 == system( 'which',                  'glib-compile-resources' )
+      && system( 'glib-compile-resources', $root->child('resources.xml') );
+    if ( !-e $gresources ) {
+        {
+            die 'No gresources';
+        }
+    }
+    return $gresources;
+}
+
+sub start($self) {
+    Glib::IO::resources_register(
+        Glib::IO::Resource::load( $self->_gresources_path ) );
+    my $app = Adw::Application->new( 'me.sergiotarxz.Exd',
+        [qw/default-flags handles-command-line handles-open/] );
+    my $bus     = Net::DBus->session;
     my $started = 0;
     eval {
         $bus->get_service('me.sergiotarxz.Exd');
@@ -87,7 +113,7 @@ sub start( $self ) {
     $self->_app($app);
     my $arguments = [];
     $app->signal_connect(
-        command_line => sub($app, $command_line) {
+        command_line => sub( $app, $command_line ) {
             $arguments = $command_line->get_arguments;
             my $exd_file = shift @$arguments;
             $self->_activate($exd_file);
@@ -105,10 +131,8 @@ sub start( $self ) {
         }
     );
     say @ARGV;
-    $app->run(\@ARGV);
+    $app->run( \@ARGV );
 }
-
-
 
 sub _startup($self) {
     my $app = $self->_app;
@@ -118,6 +142,15 @@ sub send_packet_to_daemon( $self, $instance, $packet ) {
     $packet->{instance_id} = $instance->instance_id;
     $self->_write_to_script->say( JSON::to_json($packet) );
     $self->_write_to_script->flush;
+}
+
+sub send_packet_check_if_activated( $self, $instance, $uuid) {
+    $self->send_packet_to_daemon($instance, {
+        type => 'check-activated',
+        data => {
+            uuid => $uuid,
+        }
+    });
 }
 
 sub _daemon_runner($self) {
@@ -165,10 +198,49 @@ sub _daemon_runner($self) {
             if ( $packet->{type} eq 'font-scan' ) {
                 next;
             }
+            if ( $packet->{type} eq 'check-activated') {
+                $self->_on_check_activated($instance_id, $packet->{data});
+                next;
+            }
+            warn 'Packet not recognized: '. Data::Dumper::Dumper $packet;
         }
         exit;
     }
     close $read_from_parent;
+}
+
+sub _build__exd($self) {
+    require Exd;
+    return Exd->new;
+}
+
+sub _on_check_activated($self, $instance_id, $data) {
+    my $pid = fork;
+    if (!$pid) {
+        while (1) {
+            eval {
+                my $url = $self->_exd->licenser_server.'/get_paid/'.$self->_exd->uuid;
+                my $ua = Mojo::UserAgent->new;
+                my $activated = $ua->get($url)->result->json;
+                if ($activated) {
+                    say 'Program sucessfully activated, thank you!';
+                    $self->_exd->activate_license;
+                    $self->send_packet_to_window($instance_id, {
+                        type => 'activated!',
+                    });
+                    exit;
+                }
+            };
+            if ($@) {
+                warn $@;
+            }
+            sleep 5;
+            if (!kill 0, $self->parent_pid) {
+                exit;
+            }
+        }
+        exit;
+    }
 }
 
 sub send_packet_to_window( $self, $instance_id, $packet ) {
@@ -196,8 +268,8 @@ sub _on_save_packet( $self, $instance_id, $json ) {
             $self->_save( $instance_id, $exd, $dest_file );
         };
         if ($@) {
-            $self->_log($instance_id, $@);
-            $self->_send_safe_to_exit($instance_id, 1);
+            $self->_log( $instance_id, $@ );
+            $self->_send_safe_to_exit( $instance_id, 1 );
         }
         exit;
     }
@@ -222,7 +294,7 @@ sub _on_run_script_packet( $self, $instance_id, $json ) {
       $json->@{ 'exd_dir', 'device', 'verbose' };
     $device = $self->device_hash_to_object($device);
 
-    my ($read, $write);
+    my ( $read, $write );
     pipe $read, $write;
 
     my $new_pid = fork;
@@ -239,12 +311,12 @@ sub _on_run_script_packet( $self, $instance_id, $json ) {
     close $write;
     if ($verbose) {
         my $log_getter_pid = fork;
-        if (!$log_getter_pid) {
-            $self->_log($instance_id, '### STARTED EXECUTION ###');
-            while (my $line = <$read>) {
-                $self->_log($instance_id, $line);
+        if ( !$log_getter_pid ) {
+            $self->_log( $instance_id, '### STARTED EXECUTION ###' );
+            while ( my $line = <$read> ) {
+                $self->_log( $instance_id, $line );
             }
-            $self->_log($instance_id, '### TERMINATED EXECUTION ###');
+            $self->_log( $instance_id, '### TERMINATED EXECUTION ###' );
             exit;
         }
     }
@@ -353,12 +425,13 @@ sub _log( $self, $instance_id, $message ) {
         }
     );
 }
+
 sub _save( $self, $instance_id, $exd, $dest_file ) {
     $self->_log( $instance_id, "Pending save to $dest_file." );
-    $self->_send_safe_to_exit($instance_id, 0);
+    $self->_send_safe_to_exit( $instance_id, 0 );
     my $zip = $exd->to_zip;
     $zip->writeToFileNamed( '' . $dest_file );
-    $self->_send_safe_to_exit($instance_id, 1);
+    $self->_send_safe_to_exit( $instance_id, 1 );
     $self->_log( $instance_id, "Save completed to $dest_file." );
 }
 

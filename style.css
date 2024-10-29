@@ -1,0 +1,15 @@
+headerbar box {
+    background: #48E1C0;
+}
+
+button {
+    min-width: 0;
+}
+
+box.paywall {
+    background: white;
+}
+
+box.avoid-main-input {
+    background: black;
+}

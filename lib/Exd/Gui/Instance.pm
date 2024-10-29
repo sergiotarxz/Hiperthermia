@@ -12,13 +12,18 @@ use Glib;
 use Glib::IO;
 use Glib::Object::Introspection;
 use Path::Tiny;
+use Mojo::UserAgent;
 
-has app           => ( is => 'rw', required => 1, weak_ref => 1 );
-has instance_id   => ( is => 'rw', required => 1 );
-has window        => ( is => 'rw' );
-has _editor       => ( is => 'rw', );
-has _safe_to_exit => ( is => 'rw', default => sub { 1 } );
-has device        => ( is => 'rw' );
+has app                      => ( is => 'rw', required => 1, weak_ref => 1 );
+has instance_id              => ( is => 'rw', required => 1 );
+has window                   => ( is => 'rw' );
+has _editor                  => ( is => 'rw', );
+has _safe_to_exit            => ( is => 'rw', default => sub { 1 } );
+has _transparent_avoid_input => ( is => 'rw' );
+has _paywall                 => ( is => 'rw' );
+has device                   => ( is => 'rw' );
+has _pay_url                 => ( is => 'lazy' );
+has _activated               => ( is => 'rw' );
 has file_format => (
     is      => 'rw',
     default => sub {
@@ -46,7 +51,13 @@ has _tempdir_previews_guts      => ( is => 'rw' );
 has _can_open_printer_configure => ( is => 'rw', default => sub { 1 } );
 has _preview_number             => ( is => 'rw', default => sub { 0 } );
 has _save_path                  => ( is => 'rw' );
-has _want_to_close       => ( is => 'rw' );
+has _want_to_close              => ( is => 'rw' );
+has _exd                        => ( is => 'lazy' );
+has _overlay                    => ( is => 'rw' );
+
+sub _build__exd($self) {
+    return Exd->new;
+}
 
 sub start( $self, $exd_file ) {
     my $win = $self->app->create_application_window;
@@ -116,7 +127,7 @@ sub start( $self, $exd_file ) {
     $execute_log->set_editable(0);
     $execute_log->set_cursor_visible(0);
 
-    $win->set_title('Exd (Thermal Printer)');
+    $win->set_title('Hiperthermia (Thermal Printer) ' . ($self->_exd->debug ? 'DEBUG' : '') );
     $win->set_default_size( 1200, 900 );
 
     $execute_log->set_hexpand(1);
@@ -150,20 +161,192 @@ sub start( $self, $exd_file ) {
     );
     $execute_log_window->set_child($execute_log);
     $box_vertical->append($execute_log_window);
-    $win->set_child($box_vertical);
+    my $overlay = Gtk4::Overlay->new;
+    $self->_overlay($overlay);
+    $overlay->set_child($box_vertical);
+    $self->_activated( $self->_exd->is_activated_license );
+    if ( !$self->_activated ) {
+        my $uuid        = $self->_exd->uuid;
+        my $instance_id = $self->instance_id;
+        $self->_add_timeout_paywall($overlay);
+        $self->app->send_packet_check_if_activated( $self, $uuid );
+    }
+    $win->set_child($overlay);
     $win->present;
+}
+
+sub _show_about_dialog($self) {
+    my $window = Gtk4::Window->new;
+    $window->set_default_size( 650, 650 );
+    $window->set_transient_for( $self->window );
+    $window->set_title('About Hiperthermia');
+    my $picture    = Gtk4::Picture->new;
+    $picture->set_property('width-request', 256);
+    $picture->set_property('height-request', 256);
+    $picture->set_filename(path(__FILE__)->parent->parent->parent->parent->child('exd-logo.png').'');
+    my $label = Gtk4::Label->new(undef);
+    $label->set_markup(<<"EOF");
+Welcome to Hiperthermia.
+
+This is a paid program but fully open source for everyone,
+have a copy of the source code at <a href="https://git.owlcode.tech/sergiotarxz/Exd">our source repo</a> under the AGPLv3 license.
+
+NO WARRANTY TO THE EXTENT ALLOWED BY LAW, but fell free to drop
+\@sergiotarxz a message if you find bugs, issues or need support
+to use this program.
+
+Our amazing contributors:
+
+Sergiotarxz (Developer):
+    <a href="https://git.owlcode.tech/sergiotarxz">Gitea</a>
+    \@sergiotarxz in Telegram.
+    \@sergiotarxz\@owlcode.tech in XMPP.
+(Open to freelance work and full time employement,
+accepts ETH, BTC and Bank transfers)
+
+Lucidraws (Logo creator):
+    <a href="https://linktr.ee/lucidraws">lintr.ee</a>
+(Open to graphic design comissions,
+accepts ETH, BTC and Mercado Pago payments)
+EOF
+    my $box = Gtk4::Box->new( 'vertical', 10 );
+    $box->set_hexpand(1);
+    $box->set_vexpand(1);
+    $box->set_halign('center');
+    $box->set_valign('center');
+    $box->append($picture);
+    $box->append($label);
+    my $scroll = Gtk4::ScrolledWindow->new;
+    $scroll->set_vexpand(1);
+    $scroll->set_hexpand(1);
+    $scroll->set_child($box);
+    $window->set_child($scroll);
+    $window->present;
+}
+
+sub _add_timeout_paywall( $self, $overlay ) {
+    if ( $self->_activated ) {
+        return 0;
+    }
+    if ( defined $self->_pay_url ) {
+        Glib::Timeout->add(
+            $self->_exd->debug ? 1_000 : 20_000,
+            sub {
+                my $box = Gtk4::Box->new( 'vertical', 10 );
+                $self->_transparent_avoid_input($box);
+                $box->set_opacity(0.7);
+                $box->add_css_class('avoid-main-input');
+                $box->set_halign('fill');
+                $box->set_valign('fill');
+                my $paywall = Gtk4::Box->new( 'vertical', 10 );
+                $self->_paywall($paywall);
+
+                $paywall->set_property( 'width-request',  800 );
+                $paywall->set_property( 'height-request', 800 );
+                $paywall->add_css_class('paywall');
+                my $inner_paywall_box = Gtk4::Box->new( 'vertical', 10 );
+                my $title = Gtk4::Label->new('This program is not activated');
+                my $activate = Gtk4::Button->new_with_label('Pay and activate');
+                my $about = Gtk4::Button->new_with_label('More about the program');
+                my $remind_me_later =
+                  Gtk4::Button->new_with_label('Remind me later');
+                $about->signal_connect(
+                    clicked => sub {
+                        $self->_show_about_dialog;
+                    }
+                );
+                $activate->signal_connect(
+                    clicked => sub {
+                        my $launcher =
+                          Gtk4::UriLauncher->new( $self->_pay_url );
+                        $launcher->launch( $self->window, undef, undef );
+                    }
+                );
+                $remind_me_later->signal_connect(
+                    'clicked' => sub {
+                        $overlay->remove_overlay($paywall);
+                        $overlay->remove_overlay($box);
+                        $self->_paywall(undef);
+                        $self->_transparent_avoid_input(undef);
+                        $self->_add_timeout_paywall($overlay);
+                    }
+                );
+                my $picture    = Gtk4::Image->new_from_file(path(__FILE__)->parent->parent->parent->parent->child('exd-logo.png').'');
+                $picture->set_pixel_size(256);
+                $inner_paywall_box->append($picture);
+                $inner_paywall_box->append($title);
+                if ($self->_exd->debug) {
+                    my $debug_message = Gtk4::Label->new('This is debug compilation, do not use your real payment data but a Stripe test card');
+                    $inner_paywall_box->append($debug_message);
+                }
+                $inner_paywall_box->append($activate);
+                $inner_paywall_box->append($remind_me_later);
+                $inner_paywall_box->append($about);
+                $inner_paywall_box->set_valign('center');
+                $inner_paywall_box->set_vexpand(1);
+                $paywall->set_vexpand(1);
+                $inner_paywall_box->set_halign('center');
+                $paywall->set_halign('center');
+                $paywall->set_valign('fill');
+                $overlay->add_overlay($box);
+                $overlay->add_overlay($paywall);
+                $paywall->append($inner_paywall_box);
+                Glib::Timeout->add(
+                    1_000,
+                    sub {
+                        return 0 if !defined $self->_transparent_avoid_input;
+                        if ($self->_activated) {
+                            if ( defined $self->_paywall ) {
+                                $self->_overlay->remove_overlay( $self->_paywall );
+                            }
+                            if ( defined $self->_transparent_avoid_input ) {
+                                $self->_overlay->remove_overlay(
+                                    $self->_transparent_avoid_input );
+                            }
+                            return 0;
+                        }
+                        return 1;
+                    }
+                );
+                return 0;
+            }
+        );
+    }
+}
+
+sub _build__pay_url($self) {
+    my $url;
+    eval {
+        my $ua = Mojo::UserAgent->new;
+        $url = $ua->get(
+            $self->_exd->licenser_server . '/get_pay_url/' . $self->_exd->uuid )
+          ->result->json->{url};
+    };
+    if ($@) {
+        warn $@;
+    }
+    return $url;
 }
 
 sub _create_popover_menu( $self, $box ) {
     my $menu_model = Glib::IO::Menu->new;
     my $file_menu  = Glib::IO::Menu->new;
+    my $help_menu  = Glib::IO::Menu->new;
     my $open_action =
       Glib::IO::SimpleAction->new( 'open.' . $self->instance_id, undef );
     my $save_action =
       Glib::IO::SimpleAction->new( 'save.' . $self->instance_id, undef );
     my $save_as_action =
       Glib::IO::SimpleAction->new( 'save-as.' . $self->instance_id, undef );
+    my $about_action =
+      Glib::IO::SimpleAction->new( 'about.' . $self->instance_id, undef );
     my $app = $self->app->_app;
+    $about_action->signal_connect(
+        'activate',
+        sub {
+            $self->_show_about_dialog;
+        }
+    );
     $open_action->signal_connect(
         'activate',
         sub {
@@ -185,10 +368,13 @@ sub _create_popover_menu( $self, $box ) {
     $app->add_action($open_action);
     $app->add_action($save_action);
     $app->add_action($save_as_action);
+    $app->add_action($about_action);
     $file_menu->append( 'Open',    'app.open.' . $self->instance_id );
     $file_menu->append( 'Save',    'app.save.' . $self->instance_id );
     $file_menu->append( 'Save as', 'app.save-as.' . $self->instance_id );
+    $help_menu->append( 'About', 'app.about.' . $self->instance_id);
     $menu_model->append_submenu( 'File', $file_menu );
+    $menu_model->append_submenu( 'Help', $help_menu );
     my $popover = Gtk4::PopoverMenuBar->new_from_model($menu_model);
     $box->append($popover);
 }
@@ -243,7 +429,7 @@ sub _populate_editor_and_preview( $self, $box_vertical ) {
 
 sub _update_editor_buffer($self) {
     my $editor = $self->_editor;
-    if (defined $editor) {
+    if ( defined $editor ) {
         my $buffer = $editor->get_buffer();
         $buffer->set_text( $self->file_format->get_script, -1 );
     }
@@ -324,6 +510,15 @@ sub receive_packet( $self, $packet ) {
         }
         return;
     }
+    if ( $packet->{type} eq 'activated!' ) {
+        $self->mark_activated;
+        return;
+    }
+    warn 'Packet not recognized ' . Data::Dumper::Dumper $packet;
+}
+
+sub mark_activated($self) {
+    $self->_activated(1);
 }
 
 sub _add_to_log( $self, $text ) {
@@ -562,7 +757,7 @@ sub _open_file( $self, $file ) {
     $self->_save_path($file);
     my $window = $self->window;
     $window->set_title(
-        "Exd (Thermal Printer) " . path( $self->_save_path )->basename );
+        "Hiperthermia (Thermal Printer) " . ($self->_exd->debug ? 'DEBUG' : '') . path( $self->_save_path )->basename );
     $self->file_format( Exd::FileFormat->from_zip_file($file) );
     $self->_update_editor_buffer;
 }
