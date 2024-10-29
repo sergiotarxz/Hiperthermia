@@ -126,6 +126,7 @@ sub start($self) {
     );
     $app->signal_connect(
         open => sub($files, $hint) {
+            warn 'hola';
             $self->_activate($files->[0]->get_path); 
         }
     );
