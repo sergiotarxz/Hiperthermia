@@ -3,6 +3,7 @@
     <mime-type type="application/exd">
         <icon name="me.sergiotarxz.Exd.application-exd"/>
         <comment>Hiperthermia</comment>
+        <sub-class-of type="application/zip"/>
         <glob pattern="*.exd"/>
     </mime-type>
 </mime-info>
