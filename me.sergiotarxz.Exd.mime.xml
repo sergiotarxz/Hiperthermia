@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
-    <mime-type type="application/zip">
+    <mime-type type="application/exd">
         <comment>Hiperthermia</comment>
         <glob pattern="*.exd"/>
     </mime-type>

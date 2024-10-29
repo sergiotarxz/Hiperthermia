@@ -7,6 +7,7 @@ finish-args:
   - --device=dri
   - --socket=fallback-x11
   - --socket=wayland
+  - --share=network
 command: hiperthermia
 modules: 
   - name: 'imagemagick'
@@ -94,6 +95,7 @@ modules:
       - 'install -m644  HiperthermiaSource/me.sergiotarxz.Exd.mime.xml -t /app/share/mime/packages'
       - 'install -Dm755 HiperthermiaSource/run.sh /app/bin/hiperthermia'
       - 'install -Dm644 HiperthermiaSource/exd-logo.png /app/share/icons/hicolor/256x256/apps/me.sergiotarxz.Exd.png'
+      - 'update-mime-database /app/share/mime'
 #      - 'install -Dm644 HiperthermiaSource/me.sergiotarxz.Exd.metainfo.xml -t /app/share/metainfo/' 
     sources: 
       - type: "git"

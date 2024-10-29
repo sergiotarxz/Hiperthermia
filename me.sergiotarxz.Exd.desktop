@@ -4,3 +4,4 @@ Exec=hiperthermia
 Type=Application
 Icon=me.sergiotarxz.Exd
 Categories=Development
+MimeType=application/exd
