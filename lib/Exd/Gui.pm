@@ -125,7 +125,7 @@ sub start($self) {
         }
     );
     $app->signal_connect(
-        open => sub($files, hint) {
+        open => sub($files, $hint) {
             $self->_activate($files->[0]->get_path); 
         }
     )
