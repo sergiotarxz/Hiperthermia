@@ -128,7 +128,7 @@ sub start($self) {
         open => sub($files, $hint) {
             $self->_activate($files->[0]->get_path); 
         }
-    )
+    );
     $app->signal_connect(
         activate => sub {
             my $exd_file = shift @$arguments;
