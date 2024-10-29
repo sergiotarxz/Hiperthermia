@@ -129,12 +129,6 @@ sub start($self) {
             $self->_activate($files->[0]->get_path); 
         }
     );
-    $app->signal_connect(
-        activate => sub {
-            my $exd_file = shift @$arguments;
-            $self->_activate($exd_file);
-        }
-    );
     say @ARGV;
     $app->run( \@ARGV );
 }
