@@ -102,7 +102,7 @@ sub start($self) {
     Glib::IO::resources_register(
         Glib::IO::Resource::load( $self->_gresources_path ) );
     my $app = Adw::Application->new( 'me.sergiotarxz.Exd',
-        [qw/default-flags handles-open/] );
+        [qw/handles-open/] );
     my $bus     = Net::DBus->session;
     my $started = 0;
     eval {
@@ -119,16 +119,17 @@ sub start($self) {
     );
     $app->signal_connect(
         activate => sub {
-            $self->_activate;
+            $self->_activate(undef); 
         }
     );
+    my $file = shift @ARGV;
     $app->signal_connect(
         open => sub($files, $hint) {
-            $self->_activate($files->[0]->get_path); 
+            warn $file;
+            $self->_activate($file); 
         }
     );
-    say @ARGV;
-    $app->run( \@ARGV );
+    $app->run();
 }
 
 sub _startup($self) {
@@ -407,6 +408,7 @@ sub _activate( $self, $exd_file = undef ) {
     $self->_run_on_first_time_activation if $self->_first_time;
     $self->instances->{$instance_id} =
       Exd::Gui::Instance->new( instance_id => $instance_id, app => $self );
+    warn $exd_file;
     $self->instances->{$instance_id}->start($exd_file);
 }
 

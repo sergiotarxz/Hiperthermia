@@ -74,6 +74,7 @@ sub start( $self, $exd_file ) {
     $win->set_show_menubar(1);
     $self->window($win);
     if ( defined $exd_file ) {
+        say $exd_file;
         $self->_open_file($exd_file);
     }
     my $box_vertical = Gtk4::Box->new( 'vertical', 10 );
@@ -756,6 +757,7 @@ sub _open_action($self) {
 sub _open_file( $self, $file ) {
     $self->_save_path($file);
     my $window = $self->window;
+    say $self->_save_path;
     $window->set_title(
         "Hiperthermia (Thermal Printer) " . ($self->_exd->debug ? 'DEBUG' : '') . path( $self->_save_path )->basename );
     $self->file_format( Exd::FileFormat->from_zip_file($file) );

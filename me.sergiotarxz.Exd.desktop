@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=Hiperthermia
-Exec=hiperthermia
+Exec=hiperthermia %f
 Type=Application
 Icon=me.sergiotarxz.Exd
 Categories=Development

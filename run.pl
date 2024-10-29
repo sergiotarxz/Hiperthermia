@@ -1,6 +1,17 @@
 #!/usr/bin/env perl
 
+use v5.40.0;
+use strict;
+use warnings;
+
+use File::Basename qw/dirname/;
+
 BEGIN {
     chdir '/app/Hiperthermia';
-    require '/app/Hiperthermia/scripts/main.pl';
 };
+
+use lib '/app/Hiperthermia/lib';
+
+use Exd::Gui;
+
+Exd::Gui->new->start();

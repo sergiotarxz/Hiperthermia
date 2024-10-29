@@ -135,8 +135,10 @@ sub to_zip($self) {
 
 sub from_zip_file( $class, $zip_file ) {
     my $tempdir = Path::Tiny->tempdir();
+    say 'hola';
     my $zip     = Archive::Zip->new($zip_file);
     $zip->extractTree( '', $tempdir );
+    say 'adios';
     return $class->new( dir => $tempdir );
 }
 
