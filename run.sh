@@ -1,3 +1,4 @@
 #!/bin/bash
 
-perl /app/Hiperthermia/scripts/main.pl
+cd /app/Hiperthermia
+perl scripts/main.pl
