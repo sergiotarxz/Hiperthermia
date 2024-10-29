@@ -102,7 +102,7 @@ sub start($self) {
     Glib::IO::resources_register(
         Glib::IO::Resource::load( $self->_gresources_path ) );
     my $app = Adw::Application->new( 'me.sergiotarxz.Exd',
-        [qw/default-flags handles-command-line handles-open/] );
+        [qw/default-flags handles-open/] );
     my $bus     = Net::DBus->session;
     my $started = 0;
     eval {
@@ -113,20 +113,17 @@ sub start($self) {
     $self->_app($app);
     my $arguments = [];
     $app->signal_connect(
-        command_line => sub( $app, $command_line ) {
-            $arguments = $command_line->get_arguments;
-            my $exd_file = shift @$arguments;
-            $self->_activate($exd_file);
-        }
-    );
-    $app->signal_connect(
         startup => sub {
             $self->_startup;
         }
     );
     $app->signal_connect(
+        activate => sub {
+            $self->_activate;
+        }
+    );
+    $app->signal_connect(
         open => sub($files, $hint) {
-            warn 'hola';
             $self->_activate($files->[0]->get_path); 
         }
     );
