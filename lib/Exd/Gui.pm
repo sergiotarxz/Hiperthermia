@@ -32,7 +32,7 @@ use JSON;
 use Net::DBus;
 
 use Inline C =>
-  <<'EOF' => LIBS => '', ccflags => '-I/usr/include/glib-2.0 -I/usr/lib/x86_64-linux-gnu/glib-2.0/include -I/usr/include/libmount -I/usr/include/blkid -I/usr/include/sysprof-6 -pthread';
+  <<'EOF' => LIBS => '', ccflags => (`pkg-config --cflags gio-2.0` || '-I/usr/include/glib-2.0 -I/usr/lib/x86_64-linux-gnu/glib-2.0/include -I/usr/include/libmount -I/usr/include/blkid -I/usr/include/sysprof-6 -pthread');
 #include "glib-2.0/gio/gio.h"
 
 void
@@ -142,8 +142,6 @@ sub start($self) {
             $self->_startup;
         }
     );
-    my $file = Glib::IO::File::new_for_path('hola');
-    print Data::Dumper::Dumper $file;
     $app->signal_connect(
         open => sub( $app, $files, $n_files, $hint ) {
             if ( $n_files > 0 ) {

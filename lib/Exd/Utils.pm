@@ -12,7 +12,7 @@ sub get_gd_image($file) {
     my $tempdir     = Path::Tiny->tempdir;
     my $new_image   = $tempdir->child( 'image.' . $extension );
     die 'Could not use the convert command'
-      if system 'convert', $file, '-background', 'white', '-alpha', 'remove',
+      if system 'magick', $file, '-background', 'white', '-alpha', 'remove',
       $new_image;
     $file = $new_image;
     my $image;

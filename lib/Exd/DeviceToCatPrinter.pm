@@ -74,7 +74,7 @@ sub print($self) {
     my $out     = $tempdir->child('out.bmp');
     $self->current_image->_file( '' . $in );
     die 'Couldn\'t invert image'
-      if system qw/convert -flop -rotate 180/, $in, qw/-negate -monochrome/,
+      if system qw/magick/, $in, qw/-flop -rotate 180 -negate -monochrome/,
       $out;
     open my $fh, '<', $out;
     $self->_send_command(

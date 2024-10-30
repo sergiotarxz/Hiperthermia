@@ -119,7 +119,7 @@ sub print($self) {
     my $image_file_out = $tempdir->child('out.png');
     die 'Cannot convert'
       if system(
-        qw/convert/,
+        qw/magick/,
         $image_file_in,
         qw/-resize 384x -brightness-contrast +0.8 -dither FloydSteinberg -remap pattern:gray50/,
         $image_file_out
