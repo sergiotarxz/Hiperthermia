@@ -87,6 +87,7 @@ modules:
     build-commands:
       - 'cd HiperthermiaSource; perl lib/Exd/Fontconfig.pm'
       - 'cd HiperthermiaSource; perl lib/Exd/FileFormat/Fontconfig.pm'
+      - 'cd HiperthermiaSource; perl -Ilib lib/Exd/Gui.pm'
       - 'cd HiperthermiaSource; chmod 755 -R _Inline/'
       - 'cp -vr HiperthermiaSource ${FLATPAK_DEST}/Hiperthermia'
       - 'glib-compile-resources --sourcedir=${FLATPAK_DEST}/Hiperthermia ${FLATPAK_DEST}/Hiperthermia/resources.xml'

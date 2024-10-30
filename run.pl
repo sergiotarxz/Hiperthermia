@@ -3,6 +3,7 @@
 use v5.40.0;
 use strict;
 use warnings;
+use Carp::Always;
 
 use File::Basename qw/dirname/;
 
