@@ -24,6 +24,7 @@ has _paywall                 => ( is => 'rw' );
 has device                   => ( is => 'rw' );
 has _pay_url                 => ( is => 'lazy' );
 has _activated               => ( is => 'rw' );
+has _last_valid_preview_file => ( is => 'rw' );
 has file_format => (
     is      => 'rw',
     default => sub {
@@ -437,8 +438,8 @@ sub _update_editor_buffer($self) {
 
 sub _populate_preview( $self, $box_editor_preview ) {
     my $preview_picture = Gtk4::Picture->new;
-    $self->_preview_widget($preview_picture);
     my $preview_scroll_window = Gtk4::ScrolledWindow->new;
+    $self->_preview_widget($preview_scroll_window);
     $preview_scroll_window->set_child($preview_picture);
     $preview_scroll_window->set_property( 'width-request', 384 );
     $box_editor_preview->append($preview_scroll_window);
@@ -530,14 +531,20 @@ sub _add_to_log( $self, $text ) {
 }
 
 sub _on_preview($self) {
-    my $preview_picture = $self->_preview_widget;
-    if ( -f $self->_preview_file ) {
+    my $scroll = $self->_preview_widget;
+    if ( -f $self->_preview_file
+        && (!defined $self->_last_valid_preview_file 
+            || $self->_last_valid_preview_file ne $self->_preview_file)
+    ) {
+        $self->_last_valid_preview_file($self->_preview_file);
+        my $preview_picture = Gtk4::Picture->new;
         $preview_picture->set_filename( '' . $self->_preview_file );
         my $image = GD::Image->new( '' . $self->_preview_file );
         $preview_picture->set_property( 'width-request', $image->width );
         $preview_picture->set_halign('end');
         $preview_picture->set_valign('start');
         $preview_picture->set_property( 'height-request', $image->height );
+        $scroll->set_child($preview_picture);
     }
 }
 
@@ -756,7 +763,6 @@ sub _open_action($self) {
 sub _open_file( $self, $file ) {
     $self->_save_path($file);
     my $window = $self->window;
-    say $self->_save_path;
     $window->set_title(
         "Hiperthermia (Thermal Printer) " . ($self->_exd->debug ? 'DEBUG' : '') . path( $self->_save_path )->basename );
     $self->file_format( Exd::FileFormat->from_zip_file($file) );

@@ -4,7 +4,7 @@ runtime-version: "47"
 sdk: "org.gnome.Sdk"
 finish-args:
   - --share=ipc
-  - --device=dri
+  - --device=all
   - --socket=fallback-x11
   - --socket=wayland
   - --share=network

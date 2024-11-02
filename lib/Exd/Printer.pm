@@ -130,7 +130,7 @@ sub print($self) {
 }
 
 sub print_n_lf( $self, $n ) {
-    $self->print_text( "\n" x $n, 30 );
+    $self->print_text( [('') x $n], 30 );
 }
 
 sub serialize($self) {

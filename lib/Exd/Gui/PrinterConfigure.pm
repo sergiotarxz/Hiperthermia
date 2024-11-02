@@ -38,6 +38,7 @@ sub _read_bluetooth_printers($self) {
     my @fhs = $self->_select->can_read(0);
     for my $fh (@fhs) {
         $fh->blocking(0);
+        say 'hola';
         while ( defined( my $line = <$fh> ) ) {
             my @return = map { $self->app->device_hash_to_object($_) }
               @{ JSON::from_json($line) };
@@ -45,6 +46,7 @@ sub _read_bluetooth_printers($self) {
             Exd::DeviceToBluetooth->cache_printers(
                 $self->_bluetooth_printers );
         }
+        say 'adios';
     }
 }
 
@@ -63,7 +65,7 @@ sub _usb_printer_print_to_box( $self, $device, $box ) {
 
 sub _cat_printer_print_to_box( $self, $device, $box ) {
     my $window = $self->_window;
-    my $button = Gtk4::Button->new_with_label( $device->path );
+    my $button = Gtk4::Button->new_with_label( $device->tx );
     $button->signal_connect(
         'clicked',
         sub {
@@ -103,7 +105,10 @@ sub _device_api( $self, $path ) {
 has _pid_read_special_cat_printer => ( is => 'rw' );
 
 sub _try_to_connect_difficult_cat_printer_devices( $self, $key, $device ) {
-    if ( defined $device && $device->{Name} eq 'SC05-6F4C' ) {
+    if (   defined $device
+        && defined $device->{name}
+        && $device->{Name} eq 'SC05-6F4C' )
+    {
         my $device_api = $self->_device_api($key);
         if ( $device_api->Connected ) {
             return;
@@ -119,21 +124,7 @@ sub _try_to_connect_difficult_cat_printer_devices( $self, $key, $device ) {
         if ( !$self->_pid_read_special_cat_printer ) {
             my $device_api = $self->_device_api($key);
             eval {
-                $device_api->CancelPairing;
-                sleep 1;
-            };
-            if ($@) {
-                warn $@;
-            }
-            eval {
                 $device_api->Pair;
-                sleep 1;
-            };
-            if ($@) {
-                warn $@;
-            }
-            eval {
-                $device_api->Connect;
                 sleep 1;
             };
             if ($@) {
@@ -152,10 +143,14 @@ sub _read_cat_printers($self) {
     my $object_manager_interface = 'org.freedesktop.DBus.ObjectManager';
     my $object = $service->get_object( $path, $object_manager_interface );
     use Data::Dumper;
+    my $device_path = '/org/bluez/hci0';
+    $service->get_object( $device_path, 'org.bluez.Adapter1' )->StartDiscovery;
+    $service->get_object( $device_path, 'org.bluez.Adapter1' )->SetDiscoveryFilter(
+        { Transport => Net::DBus::dbus_string('le') } );
     my $items = $object->GetManagedObjects;
     $object->get_service->get_bus->get_connection->disconnect;
-    my @paths_tx;
 
+    my %devices;
     for my $key ( keys %$items ) {
         my $device = $items->{$key}{'org.bluez.Device1'};
         my $item   = $items->{$key}{'org.bluez.GattCharacteristic1'};
@@ -169,13 +164,22 @@ sub _read_cat_printers($self) {
             next;
         }
         if ( $item->{UUID} eq '0000ae01-0000-1000-8000-00805f9b34fb' ) {
-            push @paths_tx, $key;
+            my ($device) = $key =~ /dev_(.*?)\//;
+            $devices{$device}{tx} = $key;
+        }
+        if ( $item->{UUID} eq '0000ae02-0000-1000-8000-00805f9b34fb' ) {
+            my ($device) = $key =~ /dev_(.*?)\//;
+            $devices{$device}{rx} = $key;
         }
     }
     $self->_cat_printers(
         [
-            map  { Exd::DeviceToCatPrinter->new( path => $_ ) }
-            sort { $a cmp $b } @paths_tx
+            map {
+                Exd::DeviceToCatPrinter->new( tx => $_->{tx}, rx => $_->{rx} )
+            }
+            sort { $a->{tx} cmp $b->{tx} }
+            grep { defined $_->{rx} && defined $_->{tx} }
+            map  { $devices{$_} } keys %devices
         ]
     );
 }

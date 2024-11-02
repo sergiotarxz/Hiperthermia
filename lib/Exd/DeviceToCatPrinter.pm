@@ -10,11 +10,24 @@ use Moo;
 
 use Data::Dumper;
 use Net::DBus;
+use Net::DBus::Reactor;
+use Net::DBus::Callback;
 
-has path          => ( is => 'ro', required => 1 );
-has current_image => ( is => 'rw', );
-has _gatt         => ( is => 'lazy' );
-has _device       => ( is => 'lazy' );
+use Time::HiRes qw/usleep/;
+
+has tx                => ( is => 'ro', required => 1 );
+has rx                => ( is => 'ro', required => 1 );
+has current_image     => ( is => 'rw', );
+has _device           => ( is => 'lazy' );
+has _tx_gatt          => ( is => 'lazy' );
+has _rx_gatt          => ( is => 'lazy' );
+has _properties       => ( is => 'lazy' );
+has _adapter          => ( is => 'lazy' );
+has _remaining_height => ( is => 'rw' );
+has _y                => ( is => 'rw' );
+has _signal           => ( is => 'rw' );
+has _reactor          => ( is => 'rw' );
+has _pause            => ( is => 'rw', default => sub { 0 } );
 
 sub image( $self, $image ) {
     my $current_image = $self->current_image;
@@ -36,7 +49,8 @@ sub image( $self, $image ) {
 
 sub serialize($self) {
     my $hash = {};
-    $hash->{path} = $self->path;
+    $hash->{tx}   = $self->tx;
+    $hash->{rx}   = $self->rx;
     $hash->{type} = 'cat-printer';
     return $hash;
 }
@@ -44,77 +58,153 @@ sub serialize($self) {
 sub _build__device($self) {
     my $session     = Net::DBus->system;
     my $service     = $session->get_service('org.bluez');
-    my $device_path = $self->path =~ s{/service.*$}{}r;
+    my $device_path = $self->tx =~ s{/service.*$}{}r;
     return $service->get_object( $device_path, 'org.bluez.Device1' );
 }
 
-sub _build__gatt($self) {
+sub _build__adapter($self) {
+    my $session     = Net::DBus->system;
+    my $service     = $session->get_service('org.bluez');
+    my $device_path = $self->tx =~ s{/dev.*$}{}r;
+    return $service->get_object( $device_path, 'org.bluez.Adapter1' );
+}
+
+sub _build__rx_gatt($self) {
     my $session = Net::DBus->system;
     my $service = $session->get_service('org.bluez');
-    return $service->get_object( $self->path, 'org.bluez.GattCharacteristic1' );
+    return $service->get_object( $self->rx, 'org.bluez.GattCharacteristic1' );
+}
+
+sub _build__tx_gatt($self) {
+    my $session = Net::DBus->system;
+    my $service = $session->get_service('org.bluez');
+    return $service->get_object( $self->tx, 'org.bluez.GattCharacteristic1' );
+}
+
+sub _build__properties($self) {
+    my $session = Net::DBus->system;
+    my $service = $session->get_service('org.bluez');
+    return $service->get_object( $self->rx, 'org.freedesktop.DBus.Properties' );
 }
 
 sub try_to_connect($self) {
-    my $device_api            = $self->_device;
-    return if $device_api->Connected; 
-    $device_api->Connect;
-
-    for (my $i = 0; $i < 3; $i++) {
-        sleep 1;
-        return if $device_api->Connected; 
+    my $device_api = $self->_device;
+    eval {
+        eval { $device_api->Disconnect; };
+        $device_api->Pair;
+        $device_api->Connect;
+        for ( my $i = 0 ; $i < 3 ; $i++ ) {
+            return if $device_api->Connected;
+            sleep 1;
+        }
+    };
+    if ($@) {
+        warn $@;
     }
-    die 'Unable to connect to Cat Printer';
+}
+
+sub connect_if_disconnected($self) {
+    eval {
+        $self->_adapter->StartDiscovery;
+        $self->_adapter->SetDiscoveryFilter(
+            { Transport => Net::DBus::dbus_string('le') } );
+        $self->_device->Disconnect;
+        $self->_device->Pair;
+    } if !$self->_device->Connected;
 }
 
 sub print($self) {
-    my $gatt_characteristic_1 = $self->_gatt;
-    $self->try_to_connect;
-    my $tempdir = Path::Tiny->tempdir;
-    my $in      = $tempdir->child('in.png');
-    my $out     = $tempdir->child('out.bmp');
-    $self->current_image->_file( '' . $in );
-    die 'Couldn\'t invert image'
-      if system qw/magick/, $in, qw/-flop -rotate 180 -negate -monochrome/,
-      $out;
-    open my $fh, '<', $out;
-    $self->_send_command(
-        $self->_bytestring(
-            0x51, 0x78, 0xa3, 0x00, 0x01, 0x00, 0x00, 0x00, 0xff
+    my $image            = $self->current_image;
+    my $remaining_height = $image->height;
+    $self->_remaining_height( $image->height );
+    $self->_device->get_service->get_bus->timeout(1000);
+    $self->connect_if_disconnected;
+    sleep 1 if !$self->_device->Connected;
+    my $reactor = Net::DBus::Reactor->main;
+    $self->_reactor($reactor);
+    $self->_rx_gatt->StartNotify;
+    usleep 100_000;
+    say $self->rx;
+    $self->_signal(
+        $self->_properties->connect_to_signal(
+            'PropertiesChanged',
+            sub {
+                my $hash  = $_[1];
+                my $value = $hash->{Value};
+                say unpack 'H*', $self->_bytestring(@$value);
+                if (
+                    '5178ae0101000000ff' eq unpack 'H*',
+                    $self->_bytestring(@$value)
+                  )
+                {
+                    $self->_pause(0);
+                }
+                if (
+                    '5178ae0101001070ff' eq unpack 'H*',
+                    $self->_bytestring(@$value)
+                  )
+                {
+                    $self->_pause(1);
+                }
+            }
         )
     );
-    $self->_send_command(
-        $self->_make_command( 0xa4, $self->_bytestring(50) ) );
-    $self->_send_command( $self->_make_command( 0xbd, $self->_bytestring(5) ) );
-    $self->_send_command(
-        $self->_make_command( 0xaf, $self->_bytestring( 0x00, 0x40 ) ) );
-    $self->_send_command(
-        $self->_make_command( 0xbe, $self->_bytestring(0x01) ) );
-    $self->_send_command(
-        $self->_make_command( 0xa9, $self->_bytestring(0x00) ) );
-    my $mtu    = 200;
+    my $y = 0;
+    $self->_y($y);
     my $buffer = '';
-    $buffer .=
-      $self->_bytestring( 0xaa, 0x55, 0x17, 0x38, 0x44, 0x5f, 0x5f, 0x5f, 0x44,
-        0x38, 0x2c );
-#    $buffer .= $self->_make_command( 0xa0, $self->_bytestring( 255, 0x00 ) );
+    while ( $remaining_height > 0 ) {
+        my $height = $remaining_height > 500 ? 500 : $remaining_height;
+        $remaining_height -= $height;
 
-    seek $fh, 0xa, 0;
-    read $fh, my $offset, 4;
-    $offset = unpack 'V', $offset;
-    seek( $fh, $offset, 0 );
-    while ( 0 != read $fh, my $read, int( 384 / 8 ) ) {
-        $read =
-          $self->_bytestring( map { $self->_reverse_byte( unpack 'C', $_ ) }
-              split '', $read );
-        $buffer .= $self->_make_command( 0xa2, $read );
-        if ( length $buffer > $mtu * 16 ) {
-            $self->_flush( \$buffer, $mtu );
+        my $print_image = GD::Image->new( $image->width, $height );
+        $print_image->copy( $image, 0, 0, 0, $y, $image->width, $height );
+        $y += $height;
+        my $tempdir = Path::Tiny->tempdir;
+        my $in      = $tempdir->child('in.png');
+        my $out     = $tempdir->child('out.bmp');
+        $print_image->_file( '' . $in );
+        die 'Couldn\'t invert image'
+          if system qw/magick/, $in, qw/-flop -rotate 180 -negate -monochrome/,
+          $out;
+        open my $fh, '<', $out;
+        $buffer .=
+          $self->_bytestring( 0x51, 0x78, 0xa3, 0x00, 0x01, 0x00, 0x00, 0x00,
+            0xff );
+        $buffer .= $self->_make_command( 0xa4, $self->_bytestring(50) );
+        $buffer .= $self->_make_command( 0xbd, $self->_bytestring(10) );
+        $buffer .=
+          $self->_make_command( 0xaf, $self->_bytestring( 0x00, 0x40 ) );
+        $buffer .= $self->_make_command( 0xbe, $self->_bytestring(0x01) );
+        $buffer .= $self->_make_command( 0xa9, $self->_bytestring(0x00) );
+        $buffer .= $self->_make_command(
+            0xa6,
+            $self->_bytestring(
+                0xaa, 0x55, 0x17, 0x38, 0x44, 0x5f,
+                0x5f, 0x5f, 0x44, 0x38, 0x2c
+            )
+        );
+
+  #    $buffer .= $self->_make_command( 0xa0, $self->_bytestring( 255, 0x00 ) );
+
+        seek $fh, 0xa, 0;
+        read $fh, my $offset, 4;
+        $offset = unpack 'V', $offset;
+        seek( $fh, $offset, 0 );
+        while ( 0 != read $fh, my $read, int( 384 / 8 ) ) {
+            $read =
+              $self->_bytestring( map { $self->_reverse_byte( unpack 'C', $_ ) }
+                  split '', $read );
+            $buffer .= $self->_make_command( 0xa2, $read );
         }
+        $buffer .= $self->_bytestring(
+            0xaa, 0x55, 0x17, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x17
+        );
     }
-    $buffer .=
-      $self->_bytestring( 0xaa, 0x55, 0x17, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x17 );
+    my $mtu = 200;
     $self->_flush( \$buffer, $mtu );
+    $self->_reactor->run;
+    $self->_rx_gatt->StopNotify;
 }
 
 sub _reverse_byte( $self, $i ) {
@@ -168,18 +258,59 @@ sub _bytestring( $self, @array ) {
 }
 
 sub _flush( $self, $buffer, $mtu ) {
-    while ( 0 < length $$buffer ) {
-        my $take_length = length $$buffer > 200 ? 200 : length $$buffer;
+    my $inner_timeout = undef;
+    my $timeout       = \$inner_timeout;
+    my $callback;
+    my $i = 0;
+    $callback = sub {
+        $i++;
+        say "$i start";
+        if ( !( 0 < length $$buffer ) ) {
+            say 'No more data to flush';
+            $self->_reactor->shutdown;
+            return;
+        }
+        if ( $self->_pause ) {
+            return;
+        }
+        my $take_length = length $$buffer > $mtu ? $mtu : length $$buffer;
         $self->_send_command( substr $$buffer, 0, $take_length );
         $$buffer = substr $$buffer, $take_length;
-    }
+        say "$i end";
+        return 1;
+    };
+    $self->_reactor->add_timeout(
+        10,
+        Net::DBus::Callback->new(
+            method => sub {
+                $callback->();
+            }
+        ),
+        1
+    );
+}
+
+sub _needs_to_pause($self) {
+
+#    if (
+#        $self->_bytestring(
+#            $self->_properties->Get( 'org.bluez.GattCharacteristic1', 'Value' )
+#              ->@*
+#        ) eq pack 'H*',
+#        '5178a3010300000e280eff'
+#      )
+#    {
+#        return 1;
+#    }
+    return 0;
 }
 
 sub _send_command( $self, $data ) {
-    my $gatt = $self->_gatt;
+    $self->connect_if_disconnected;
+    my $gatt = $self->_tx_gatt;
     $data = [ map { unpack 'C', $_ } split '', $data ];
     $data = [ map { Net::DBus::dbus_byte($_) } @$data ];
-    return $gatt->WriteValue(
+    $gatt->WriteValue(
         Net::DBus::dbus_array($data),
         { type => Net::DBus::dbus_string('command') },
     );

@@ -41,7 +41,7 @@ sub image( $self, $image ) {
         if ($@) {
             die 'Unable to write to file does ' . $self->output_file . " exist?, error: $@.";
         }
-        $y += $height + 1;
+        $y += $height;
     }
 }
 
