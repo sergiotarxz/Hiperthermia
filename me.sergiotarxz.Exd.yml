@@ -102,6 +102,7 @@ modules:
       - 'cd HiperthermiaSource; perl lib/Exd/FileFormat/Fontconfig.pm'
       - 'cd HiperthermiaSource; perl -Ilib lib/Exd/Gui.pm'
       - 'cd HiperthermiaSource; chmod 755 -R _Inline/'
+      - 'cp HiperthermiaSource/app_config.prod.json HiperthermiaSource/app_config.json'
       - 'cp -vr HiperthermiaSource ${FLATPAK_DEST}/Hiperthermia'
       - 'glib-compile-resources --sourcedir=${FLATPAK_DEST}/Hiperthermia ${FLATPAK_DEST}/Hiperthermia/resources.xml'
       - 'install -Dm644 HiperthermiaSource/me.sergiotarxz.Exd.desktop /app/share/applications/me.sergiotarxz.Exd.desktop'
