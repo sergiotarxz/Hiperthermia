@@ -29,7 +29,6 @@
 </branding>
 
 
-  <developer_name>sergiotarxz</developer_name>
 <releases>
   <release version="v0.1" date="2024-11-02">
     <description>
@@ -68,10 +67,4 @@
   </description>
   
   <launchable type="desktop-id">me.sergiotarxz.Exd.desktop</launchable>
-  <screenshots>
-    <screenshot type="default">
-      <image>(Change For Url)</image>
-      <caption>(Change for screenshot description)</caption>
-    </screenshot>
-  </screenshots>
 </component>
