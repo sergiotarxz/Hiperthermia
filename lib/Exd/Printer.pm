@@ -11,6 +11,7 @@ use Encode qw/decode/;
 use Path::Tiny;
 use Pango;
 use Cairo;
+use GD::Barcode::QRcode;
 
 use Exd::Utils::String;
 
@@ -31,11 +32,9 @@ has current_image => ( is => 'rw', );
 sub qr( $self, $url ) {
     my $tmpdir     = Path::Tiny->tempdir;
     my $image_file = $tmpdir->child('image.png');
-    my $qrcode     = Imager::QRCode->new( size => 8 );
-    my $img        = $qrcode->plot( $url, {} );
-    $img->write( file => '' . $image_file ) or die $img->errstr;
-    $self->image($image_file);
-    $self->print_text( $url, 20 );
+    my $qrcode     = GD::Barcode::QRcode->new( $url, {ModuleSize => 8});
+    $qrcode = $qrcode->plot(NoText => 0);
+    $self->image($qrcode);
 }
 
 sub image( $self, $image ) {

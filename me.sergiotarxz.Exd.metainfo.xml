@@ -30,6 +30,11 @@
 
 
 <releases>
+  <release version="v1.0.3" date="2024-11-03">
+    <description>
+      <p>Adding documentation</p>
+    </description>
+  </release>
   <release version="v1.0.2" date="2024-11-03">
     <description>
       <p>Using custom build system for Flatpak</p>
@@ -86,11 +91,11 @@
     </screenshot>
     <screenshot>
       <image>https://git.owlcode.tech/sergiotarxz/Exd/raw/commit/b58bd9f9460939ee3a3e5a8bd088cd22fd5fb53a/Screenshot%20from%202024-11-03%2012-35-24.png</image>
-      <caption>Showing image gallery embedded in file with the option to copy code to use it from the printer script.</caption>
+      <caption>Showing image gallery embedded in file.</caption>
     </screenshot>
     <screenshot>
       <image>https://git.owlcode.tech/sergiotarxz/Exd/raw/commit/b58bd9f9460939ee3a3e5a8bd088cd22fd5fb53a/Screenshot%20from%202024-11-03%2012-35-38.png</image>
-      <caption>Showing font gallery embedded in file with the option to copy code to use it from the printer script.</caption>
+      <caption>Showing font gallery embedded in file.</caption>
     </screenshot>
   </screenshots>
  

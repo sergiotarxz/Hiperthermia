@@ -32,6 +32,47 @@ has file_format => (
         my $tmp = Exd::FileFormat->new_tmp;
         $tmp->set_script(<<'EOF');
 sub ($exd, $printer) {
+
+## DOCS
+### API
+# === $printer->qr('https://example.com');
+# Generates a QRcode for the especified url.
+#
+# === $printer->image($image);
+# Takes a gd image or file name and prints it
+# into the ticket or sticker.
+#
+# You should use the image gallery to copy
+# to clipboard the code to put inside
+# $printer->image(...);
+#
+# === $printer->print_text(['text', $gd_image], 30);
+# The first argument is a arrayref of gd images and strings
+# the text will be shown as expected, the images will
+# be shown as if they were emojies.
+#
+# The last argument is the font size.
+#
+# === $printer->print();
+# Sends the data to be printed to the configured device, this
+# should be the last thing you do in the ticket generation.
+#
+# It is not warranted to work multiple times.
+#
+# === $printer->print_n_lf( 3 );
+# Prints the specified number of line breaks.
+#
+# === $printer->font('Font name');
+# Selects a font to be used in $self->print_text
+# You should copy the contents of $printer->font(...)
+# using the font gallery. 
+#
+### Other data
+#
+# Additionally you can use freely the following modules Pango, Cairo
+# and the whole set of Perl core modules plus GD and GD::Barcode::QRcode
+#
+## End of DOCS
     $printer->print_text(
         [
             'hola mundo'
