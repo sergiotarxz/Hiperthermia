@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>me.sergiotarxz.Exd</id>
   
-  <name>Japachar</name>
+  <name>Hiperthermia</name>
   <summary>Program your thermal printer!</summary>
   
   <metadata_license>MIT</metadata_license>
@@ -30,6 +30,11 @@
 
 
 <releases>
+  <release version="v1.0.4" date="2024-11-03">
+    <description>
+      <p>Application name was incorrectly Japachar, fixed.</p>
+    </description>
+  </release>
   <release version="v1.0.3" date="2024-11-03">
     <description>
       <p>Adding documentation</p>
