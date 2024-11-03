@@ -92,8 +92,6 @@ sub connect_if_disconnected($self) {
         say 'Disconnected, trying to connect';
         eval {
             $self->_adapter->StartDiscovery;
-            $self->_adapter->SetDiscoveryFilter(
-                { Transport => Net::DBus::dbus_string('le') } );
             $self->_device->Pair;
             eval { $self->_device->Connect; };
         };

@@ -38,7 +38,6 @@ sub _read_bluetooth_printers($self) {
     my @fhs = $self->_select->can_read(0);
     for my $fh (@fhs) {
         $fh->blocking(0);
-        say 'hola';
         while ( defined( my $line = <$fh> ) ) {
             my @return = map { $self->app->device_hash_to_object($_) }
               @{ JSON::from_json($line) };
@@ -46,7 +45,6 @@ sub _read_bluetooth_printers($self) {
             Exd::DeviceToBluetooth->cache_printers(
                 $self->_bluetooth_printers );
         }
-        say 'adios';
     }
 }
 
