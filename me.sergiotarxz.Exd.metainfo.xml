@@ -30,6 +30,11 @@
 
 
 <releases>
+  <release version="v1.0.2" date="2024-11-03">
+    <description>
+      <p>Using custom build system for Flatpak</p>
+    </description>
+  </release>
   <release version="v1.0.1" date="2024-11-03">
     <description>
       <p>Adding screenshots and fixes for bluetooth printers</p>
