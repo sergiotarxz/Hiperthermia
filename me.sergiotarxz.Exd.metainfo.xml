@@ -30,6 +30,11 @@
 
 
 <releases>
+  <release version="v1.0.1" date="2024-11-03">
+    <description>
+      <p>Adding screenshots and fixes for bluetooth printers</p>
+    </description>
+  </release>
   <release version="v1.0.0" date="2024-11-02">
     <description>
       <p>Initial version</p>
