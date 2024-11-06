@@ -25,11 +25,16 @@
 
 <branding>
   <color type="primary" scheme_preference="light">#B7A1EE</color>
-  <color type="primary" scheme_preference="dark">#3C121A</color>
+  <color type="primary" scheme_preference="dark">#473F5E</color>
 </branding>
 
 
 <releases>
+  <release version="v1.0.6" date="2024-11-06">
+    <description>
+      <p>Fixing brand color dark theme</p>
+    </description>
+  </release>
   <release version="v1.0.5" date="2024-11-06">
     <description>
       <p>Removing weird punctuation</p>
