@@ -3,7 +3,7 @@
   <id>me.sergiotarxz.Exd</id>
   
   <name>Hiperthermia</name>
-  <summary>Program your thermal printer!</summary>
+  <summary>Program your thermal printer</summary>
   
   <metadata_license>MIT</metadata_license>
   <project_license>AGPL-3.0-only</project_license>
@@ -30,9 +30,14 @@
 
 
 <releases>
+  <release version="v1.0.5" date="2024-11-06">
+    <description>
+      <p>Removing weird punctuation</p>
+    </description>
+  </release>
   <release version="v1.0.4" date="2024-11-03">
     <description>
-      <p>Application name was incorrectly Japachar, fixed.</p>
+      <p>Application name was incorrectly Japachar, fixed</p>
     </description>
   </release>
   <release version="v1.0.3" date="2024-11-03">
@@ -96,11 +101,11 @@
     </screenshot>
     <screenshot>
       <image>https://git.owlcode.tech/sergiotarxz/Exd/raw/commit/b58bd9f9460939ee3a3e5a8bd088cd22fd5fb53a/Screenshot%20from%202024-11-03%2012-35-24.png</image>
-      <caption>Showing image gallery embedded in file.</caption>
+      <caption>Showing image gallery embedded in file</caption>
     </screenshot>
     <screenshot>
       <image>https://git.owlcode.tech/sergiotarxz/Exd/raw/commit/b58bd9f9460939ee3a3e5a8bd088cd22fd5fb53a/Screenshot%20from%202024-11-03%2012-35-38.png</image>
-      <caption>Showing font gallery embedded in file.</caption>
+      <caption>Showing font gallery embedded in file</caption>
     </screenshot>
   </screenshots>
  
