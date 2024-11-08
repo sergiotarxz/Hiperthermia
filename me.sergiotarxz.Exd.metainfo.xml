@@ -30,6 +30,11 @@
 
 
 <releases>
+  <release version="v1.0.7" date="2024-11-08">
+    <description>
+      <p>Adding recommended products to use with the IDE</p>
+    </description>
+  </release>
   <release version="v1.0.6" date="2024-11-06">
     <description>
       <p>Fixing brand color dark theme</p>
