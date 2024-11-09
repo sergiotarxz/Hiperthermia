@@ -30,7 +30,7 @@
 
 
 <releases>
-  <release version="v1.0.7" date="2024-11-08">
+  <release version="v1.0.8" date="2024-11-08">
     <description>
       <p>Adding recommended products to use with the IDE</p>
     </description>
