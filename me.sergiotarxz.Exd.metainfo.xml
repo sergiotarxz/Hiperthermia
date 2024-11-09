@@ -30,6 +30,11 @@
 
 
 <releases>
+  <release version="v1.0.9" date="2024-11-09">
+    <description>
+        <p>Improving recommended products, adding new screenshots and changing description</p>
+    </description>
+  </release>
   <release version="v1.0.8" date="2024-11-08">
     <description>
       <p>Adding recommended products to use with the IDE</p>
@@ -80,42 +85,42 @@
     <p>This application is an IDE which helps you to create tickets and 
         stickers in your thermal printer using programming.</p>
 
-    <p>To give you the maximum freedom it leverages Perl, custom emojies,
-        QR code generation, a file format that contains your generated ticket
-        and the ability to import PNG images and your system fonts.</p>
+    <p>The software is paid, but it allows you to test the app
+        before paying.</p>
 
-    <p>This is a paid application, as soon as you enter the program you
-        will be shown the paywall, you can skip the payment to allow
-        you to properly test the program. Even if it is paid, the source
-        code is available under a free software license so you can
-        adapt and redistribute the software however you want.</p>
+    <p>This IDE support using images, image emojies,
+        QRcodes and custom text fonts while using your thermal
+        printer.</p>
 
-    <p>Currently standard ESC/POS printers and cheap aliexpress Cat-Printers
-        are supported, if you have a non supported thermal printer and a
-        webcam to record the printer working drop us an email so we can
-        give support to your printer.</p>
-
-    <p>I plan the generated tickets to have the capability to be used from
-        PoS systems, receive parameters or be used from server applications
-        creating docker images and servers to print .exd files, this is
-        currently WIP, this app is a cool toy by the moment.</p>
+    <p>If you are unsure what hardware should you buy to start
+        using thermal printers, in the app there is a menu
+        with the devices and supplies I recommend because I
+        tested them to work in the app.</p>
   </description>
   <screenshots>
     <screenshot type="default">
-      <image>https://git.owlcode.tech/sergiotarxz/Exd/raw/commit/b58bd9f9460939ee3a3e5a8bd088cd22fd5fb53a/Screenshot%20from%202024-11-03%2012-22-14.png</image>
-      <caption>Showcasing Exd paywall</caption>
+      <image>https://git.owlcode.tech/sergiotarxz/Exd/raw/commit/997259004e09121da0503755b2d129f418083425/Screenshot%20from%202024-11-09%2002-27-43.png</image>
+      <caption>Example IDE window</caption>
     </screenshot>
     <screenshot>
-      <image>https://git.owlcode.tech/sergiotarxz/Exd/raw/commit/b58bd9f9460939ee3a3e5a8bd088cd22fd5fb53a/Screenshot%20from%202024-11-03%2012-34-24.png</image>
-      <caption>Showcasing Exd Printer Selection Menu</caption>
+      <image>https://git.owlcode.tech/sergiotarxz/Exd/raw/commit/997259004e09121da0503755b2d129f418083425/Screenshot%20from%202024-11-09%2002-27-57.png</image>
+      <caption>Image gallery</caption>
     </screenshot>
     <screenshot>
-      <image>https://git.owlcode.tech/sergiotarxz/Exd/raw/commit/b58bd9f9460939ee3a3e5a8bd088cd22fd5fb53a/Screenshot%20from%202024-11-03%2012-35-24.png</image>
-      <caption>Showing image gallery embedded in file</caption>
+      <image>https://git.owlcode.tech/sergiotarxz/Exd/raw/commit/997259004e09121da0503755b2d129f418083425/Screenshot%20from%202024-11-09%2002-28-06.png</image>
+      <caption>Font gallery</caption>
     </screenshot>
     <screenshot>
-      <image>https://git.owlcode.tech/sergiotarxz/Exd/raw/commit/b58bd9f9460939ee3a3e5a8bd088cd22fd5fb53a/Screenshot%20from%202024-11-03%2012-35-38.png</image>
-      <caption>Showing font gallery embedded in file</caption>
+      <image>https://git.owlcode.tech/sergiotarxz/Exd/raw/commit/997259004e09121da0503755b2d129f418083425/Screenshot%20from%202024-11-09%2002-28-33.png</image>
+      <caption>Printer selection</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://git.owlcode.tech/sergiotarxz/Exd/raw/commit/997259004e09121da0503755b2d129f418083425/Screenshot%20from%202024-11-09%2002-28-47.png</image>
+      <caption>Menu to search supplies and compatible printers</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://git.owlcode.tech/sergiotarxz/Exd/raw/commit/997259004e09121da0503755b2d129f418083425/Screenshot%20from%202024-11-09%2002-28-55.png</image>
+      <caption>About window</caption>
     </screenshot>
   </screenshots>
  
