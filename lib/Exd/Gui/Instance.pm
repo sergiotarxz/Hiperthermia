@@ -14,6 +14,8 @@ use Glib::Object::Introspection;
 use Path::Tiny;
 use Mojo::UserAgent;
 
+require Exd;
+
 has app                      => ( is => 'rw', required => 1, weak_ref => 1 );
 has instance_id              => ( is => 'rw', required => 1 );
 has window                   => ( is => 'rw' );
@@ -171,7 +173,7 @@ sub start( $self, $exd_file ) {
     $execute_log->set_cursor_visible(0);
 
     $win->set_title( 'Hiperthermia (Thermal Printer) '
-          . ( $self->_exd->debug ? 'DEBUG' : '' ) );
+          . ( $self->_exd->debug ? 'DEBUG ' : '' ) );
     $win->set_default_size( 1200, 900 );
 
     $execute_log->set_hexpand(1);
@@ -228,7 +230,7 @@ sub _show_about_dialog($self) {
     $picture->set_property( 'width-request',  256 );
     $picture->set_property( 'height-request', 256 );
     $picture->set_filename(
-        path(__FILE__)->parent->parent->parent->parent->child('exd-logo.png')
+        Exd->root->child('exd-logo.png')
           . '' );
     my $label = Gtk4::Label->new(undef);
     $label->set_markup(<<"EOF");
@@ -312,7 +314,7 @@ sub _show_paywall( $self, $overlay ) {
         }
     );
     my $picture = Gtk4::Image->new_from_file(
-        path(__FILE__)->parent->parent->parent->parent->child('exd-logo.png')
+        Exd->root->child('exd-logo.png')
           . '' );
     $picture->set_pixel_size(256);
     $inner_paywall_box->append($picture);
@@ -516,8 +518,7 @@ sub _show_recommended_printers($self) {
 
     for my $product (@products) {
         my $product_box = Gtk4::Box->new( 'horizontal', 10 );
-        my $image_file  = path(__FILE__)
-          ->parent->parent->parent->parent->child( $product->{image} );
+        my $image_file  = Exd->root->child( $product->{image} );
         my $image = Gtk4::Image->new_from_file($image_file);
         $image->set_pixel_size(256);
         $product_box->append($image);
@@ -950,7 +951,7 @@ sub _open_file( $self, $file ) {
     $self->_save_path($file);
     my $window = $self->window;
     $window->set_title( "Hiperthermia (Thermal Printer) "
-          . ( $self->_exd->debug ? 'DEBUG' : '' )
+          . ( $self->_exd->debug ? 'DEBUG ' : '' )
           . path( $self->_save_path )->basename );
     $self->file_format( Exd::FileFormat->from_zip_file($file) );
     $self->_update_editor_buffer;

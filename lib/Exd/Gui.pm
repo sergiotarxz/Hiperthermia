@@ -31,32 +31,6 @@ use Exd;
 use JSON;
 use Net::DBus;
 
-use Inline C =>
-  <<'EOF' => LIBS => '', ccflags => (`pkg-config --cflags gio-2.0` || '-I/usr/include/glib-2.0 -I/usr/lib/x86_64-linux-gnu/glib-2.0/include -I/usr/include/libmount -I/usr/include/blkid -I/usr/include/sysprof-6 -pthread');
-#include "glib-2.0/gio/gio.h"
-
-void
-__get_first_file(SV *class, size_t int_files) {
-    dSP;
-    ENTER;
-    SAVETMPS;
-
-    GFile *file = (((GFile **)int_files)[0]);
-    char *path = g_file_get_path(file);
-
-    PUSHMARK(SP);
-    EXTEND(SP, 2);
-    PUSHs(class);
-    PUSHs(sv_2mortal(newSVpv(path, 0)));
-    PUTBACK;
-
-    call_pv("_activate", G_DISCARD);
-
-    FREETMPS;
-    LEAVE;
-}
-EOF
-
 Glib::Object::Introspection->setup(
     basename => 'Gtk',
     version  => '4.0',
@@ -112,7 +86,7 @@ has _gresources_path     => ( is => 'lazy', );
 has _exd                 => ( is => 'lazy' );
 
 sub _build__gresources_path($self) {
-    my $root       = path(__FILE__)->parent->parent->parent;
+    my $root       = Exd->root;
     my $gresources = $root->child('resources.gresource');
     0 == system( 'which',                  'glib-compile-resources' )
       && system( 'glib-compile-resources', $root->child('resources.xml') );
@@ -145,7 +119,7 @@ sub start($self) {
     $app->signal_connect(
         open => sub( $app, $files, $n_files, $hint ) {
             if ( $n_files > 0 ) {
-                $self->__get_first_file($files);
+                $self->_get_first_file($files);
             }
         }
     );

@@ -5,7 +5,7 @@ use strict;
 use warnings;
 
 use File::Basename qw/dirname/;
-use lib dirname(dirname(__FILE__)).'/lib';
+use blib;
 
 use Exd::Gui;
 

@@ -11,7 +11,7 @@ use Path::Tiny;
 
 use Data::Dumper;
 
-use Inline C => DATA => LIBS => '-lfontconfig -lfreetype';
+require Exd;
 
 has exd => ( is => 'ro', required => 1, weak_ref => 1 );
 
@@ -53,7 +53,7 @@ sub import_font($self, $file) {
 sub migration1($self) {
     my $exd = $self->exd;
     my $app_font_dir =
-      path(__FILE__)->parent->parent->parent->parent->child('fonts/dir');
+      Exd->root->child('fonts/dir');
     my $exd_font_dir = $self->_font_dir->child('dir');
     $exd_font_dir->mkpath;
     $app_font_dir->visit(
@@ -96,56 +96,3 @@ sub _add_font_to_database($self, $font_name, $hash) {
         $hash, $font_name);
 }
 1;
-__DATA__
-__C__
-#include <stdio.h>
-#include <fontconfig/fontconfig.h>
-
-FcConfig *old_system_config = NULL;
-
-void
-_restore_system_config_c(SV *self) {
-    if (old_system_config != NULL) {
-        FcConfigSetCurrent(old_system_config);
-    }
-}
-
-void
-_set_current_c(SV *self, char *font_dir) {
-    if (old_system_config == NULL) {
-        old_system_config = FcConfigGetCurrent();
-    }
-    FcConfig *new_config = FcConfigCreate();
-    FcConfigAppFontAddDir(new_config, font_dir);
-    FcConfigBuildFonts(new_config);
-    FcConfigSetCurrent(new_config);
-}
-
-AV *
-_list_fonts_c(SV *self, char *font_dir) {
-    AV *return_array = newAV();
-    FcConfig *config = FcConfigCreate();
-    FcConfigAppFontAddDir(config, font_dir);
-    FcConfigBuildFonts(config);
-    FcFontSet *fonts = FcConfigGetFonts(config, FcSetApplication);
-    if (fonts == NULL) {
-        return return_array;
-    }
-    for (int i = 0; i < fonts->nfont; i++) {
-        FcPattern *pattern = fonts->fonts[i];
-        FcChar8 *family;
-        FcChar8 *style;
-        FcChar8 *file;
-        FcPatternGetString(pattern, FC_FAMILY, 0, &family);
-        FcPatternGetString(pattern, FC_STYLE, 0, &style);
-        FcPatternGetString(pattern, FC_FILE, 0, &file);
-        char *familyKey;
-        HV *hash = newHV();
-        SV *hash_ref = newRV_noinc((SV *) hash);
-        hv_stores(hash, "family", newSVpv(family, 0));
-        hv_stores(hash, "style",  newSVpv(style, 0));
-        hv_stores(hash, "file",   newSVpv(file, 0));
-        av_push(return_array, hash_ref);
-    }
-    return return_array;
-}

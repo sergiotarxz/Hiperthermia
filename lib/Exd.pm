@@ -11,6 +11,9 @@ use JSON;
 use Path::Tiny;
 use UUID::URandom qw/create_uuid_string/;
 
+require XSLoader;
+XSLoader::load();
+
 has config => ( is => 'lazy' );
 
 sub _build_config($self) {
@@ -18,7 +21,11 @@ sub _build_config($self) {
 }
 
 sub _config_file_name($self) {
-    return path(__FILE__)->parent->parent->child('app_config.json');
+    $self->root->child('app_config.json');
+}
+
+sub root($class) {
+    return path(__FILE__)->parent->parent->parent;
 }
 
 sub licenser_server($self) {
