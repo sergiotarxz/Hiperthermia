@@ -22,10 +22,6 @@ sub set_current($self) {
     $self->_set_current_c( '' . $dir );
 }
 
-sub restore_system_config($self) {
-    $self->_restore_system_config_c;
-}
-
 sub list_fonts($self) {
     my $fonts = $self->_list_fonts_c($self->_font_dir->child('dir'));
     return $fonts;

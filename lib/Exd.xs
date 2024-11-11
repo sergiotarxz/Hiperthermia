@@ -10,13 +10,6 @@
 FcConfig *old_system_config = NULL;
 
 void
-exd_fileformat_fontconfig__restore_system_config_c(SV *self) {
-    if (old_system_config != NULL) {
-        FcConfigSetCurrent(old_system_config);
-    }
-}
-
-void
 exd_fileformat_fontconfig__set_current_c(SV *self, char *font_dir) {
     if (old_system_config == NULL) {
         old_system_config = FcConfigGetCurrent();
@@ -109,8 +102,6 @@ MODULE = Exd PACKAGE = Exd::FileFormat::Fontconfig PREFIX = exd_fileformat_fontc
 AV * exd_fileformat_fontconfig__list_fonts_c(SV *self, char *font_dir)
 
 void exd_fileformat_fontconfig__set_current_c(SV *self, char *font_dir)
-
-void exd_fileformat_fontconfig__restore_system_config_c(SV *self)
 
 MODULE = Exd PACKAGE = Exd::Fontconfig PREFIX = exd_fontconfig_
 
