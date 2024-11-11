@@ -30,6 +30,11 @@
 
 
 <releases>
+  <release version="v1.0.11" date="2024-11-11">
+    <description>
+        <p>Better startup script to run Glib::Object::Introspection INIT code</p>
+    </description>
+  </release>
   <release version="v1.0.10" date="2024-11-10">
     <description>
         <p>Removing Inline::C usage for XS</p>
