@@ -128,7 +128,6 @@ sub start($self) {
             $self->_activate(undef);
         }
     );
-    print Data::Dumper::Dumper $app;
     $app->run( [ $0, @ARGV ] );
 }
 
@@ -231,14 +230,16 @@ sub _on_get_price( $self, $instance_id ) {
                 warn 'Server error retrieving price';
                 exit;
             }
-            my ( $price, $discount ) = $price_json->@{ 'price', 'discount' };
+            my ( $price, $discount, $starting_price ) =
+              $price_json->@{ 'price', 'discount', 'starting_price' };
             $self->send_packet_to_window(
                 $instance_id,
                 {
                     type => 'price',
                     data => {
-                        price    => $price,
-                        discount => $discount,
+                        price          => $price,
+                        discount       => $discount,
+                        starting_price => $starting_price,
                     }
                 }
             );
