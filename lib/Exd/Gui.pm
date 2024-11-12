@@ -203,6 +203,10 @@ sub _daemon_runner($self) {
                 $self->_on_check_activated( $instance_id, $packet->{data} );
                 next;
             }
+            if ( $packet->{type} eq 'get-price' ) {
+                $self->_on_get_price($instance_id);
+                next;
+            }
             warn 'Packet not recognized: ' . Data::Dumper::Dumper $packet;
         }
         exit;
@@ -213,6 +217,38 @@ sub _daemon_runner($self) {
 sub _build__exd($self) {
     require Exd;
     return Exd->new;
+}
+
+sub _on_get_price( $self, $instance_id ) {
+    my $pid = fork;
+    if ( !$pid ) {
+        eval {
+            my $ua = Mojo::UserAgent->new;
+            my $url =
+              $self->_exd->licenser_server . '/price/' . $self->_exd->uuid;
+            my $price_json = $ua->get($url)->result->json;
+            if ( !defined $price_json ) {
+                warn 'Server error retrieving price';
+                exit;
+            }
+            my ( $price, $discount ) = $price_json->@{ 'price', 'discount' };
+            $self->send_packet_to_window(
+                $instance_id,
+                {
+                    type => 'price',
+                    data => {
+                        price    => $price,
+                        discount => $discount,
+                    }
+                }
+            );
+            exit;
+        };
+        if ($@) {
+            warn $@;
+            exit;
+        }
+    }
 }
 
 sub _on_check_activated( $self, $instance_id, $data ) {
