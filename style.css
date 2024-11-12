@@ -6,6 +6,10 @@ button {
     min-width: 0;
 }
 
+label.discount {
+    color: red;
+}
+
 box.paywall {
     background: white;
 }
