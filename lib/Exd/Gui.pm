@@ -128,6 +128,7 @@ sub start($self) {
             $self->_activate(undef);
         }
     );
+    print Data::Dumper::Dumper $app;
     $app->run( [ $0, @ARGV ] );
 }
 
