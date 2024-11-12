@@ -727,8 +727,8 @@ sub _on_receive_price($self) {
     my $price_label = Gtk4::Label->new(undef);
     $price_label->set_markup("<big>$price€</big>");
     $box->append($price_label);
-    $box->append($starting_price_label);
-    if ( $discount > 2 ) {
+    if ( defined $discount && $discount > 2 ) {
+        $box->append($starting_price_label);
         $box->append($discount_label);
     }
     $window_price_discount->set_child($box);
