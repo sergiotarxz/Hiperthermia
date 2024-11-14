@@ -30,6 +30,12 @@
 
 
 <releases>
+  <release version="v1.0.14" date="2024-11-14">
+    <description>
+        <p>The required bluez API for Cat-Printers is not warranted to be there
+            because it is experimental in some versions, making non fatal the unability to find the API.</p>
+    </description>
+  </release>
   <release version="v1.0.13" date="2024-11-12">
     <description>
         <p>Make discount to show the previous price</p>
