@@ -13,13 +13,12 @@
     <control>keyboard</control>
   </supports>
 
-  <url type="homepage">https://git.owlcode.tech/sergiotarxz/Exd</url>
+  <url type="homepage">https://github.com/sergiotarxz/Hiperthermia</url>
   <url type="donation">https://ko-fi.com/sergiotarxz</url>
 
 <content_rating type="oars-1.1">
     <content_attribute id="language-humor">mild</content_attribute>
     <content_attribute id="social-contacts">intense</content_attribute>
-    <content_attribute id="money-purchasing">intense</content_attribute>
     <content_attribute id="money-advertising">intense</content_attribute>
 </content_rating>
 
@@ -30,6 +29,11 @@
 
 
 <releases>
+  <release version="v2.0.0" date="2024-11-19">
+    <description>
+        <p>GNOME 49 Runtime, stating it is free everywhere.</p>
+    </description>
+  </release>
   <release version="v1.0.15" date="2024-11-19">
     <description>
         <p>Adding the option to have free giveaways of the app.</p>
@@ -116,8 +120,7 @@
     <p>This application is an IDE which helps you to create tickets and 
         stickers in your thermal printer using programming.</p>
 
-    <p>The software is paid, but it allows you to test the app
-        before paying.</p>
+    <p>The software is now free.</p>
 
     <p>This IDE support using images, image emojies,
         QRcodes and custom text fonts while using your thermal
@@ -130,27 +133,27 @@
   </description>
   <screenshots>
     <screenshot type="default">
-      <image>https://git.owlcode.tech/sergiotarxz/Exd/raw/commit/997259004e09121da0503755b2d129f418083425/Screenshot%20from%202024-11-09%2002-27-43.png</image>
+      <image>https://raw.githubusercontent.com/sergiotarxz/Hiperthermia/997259004e09121da0503755b2d129f418083425/Screenshot%20from%202024-11-09%2002-27-43.png</image>
       <caption>Example IDE window</caption>
     </screenshot>
     <screenshot>
-      <image>https://git.owlcode.tech/sergiotarxz/Exd/raw/commit/997259004e09121da0503755b2d129f418083425/Screenshot%20from%202024-11-09%2002-27-57.png</image>
+      <image>https://raw.githubusercontent.com/sergiotarxz/Hiperthermia/997259004e09121da0503755b2d129f418083425/Screenshot%20from%202024-11-09%2002-27-57.png</image>
       <caption>Image gallery</caption>
     </screenshot>
     <screenshot>
-      <image>https://git.owlcode.tech/sergiotarxz/Exd/raw/commit/997259004e09121da0503755b2d129f418083425/Screenshot%20from%202024-11-09%2002-28-06.png</image>
+      <image>https://raw.githubusercontent.com/sergiotarxz/Hiperthermia/997259004e09121da0503755b2d129f418083425/Screenshot%20from%202024-11-09%2002-28-06.png</image>
       <caption>Font gallery</caption>
     </screenshot>
     <screenshot>
-      <image>https://git.owlcode.tech/sergiotarxz/Exd/raw/commit/997259004e09121da0503755b2d129f418083425/Screenshot%20from%202024-11-09%2002-28-33.png</image>
+      <image>https://raw.githubusercontent.com/sergiotarxz/Hiperthermia/997259004e09121da0503755b2d129f418083425/Screenshot%20from%202024-11-09%2002-28-33.png</image>
       <caption>Printer selection</caption>
     </screenshot>
     <screenshot>
-      <image>https://git.owlcode.tech/sergiotarxz/Exd/raw/commit/997259004e09121da0503755b2d129f418083425/Screenshot%20from%202024-11-09%2002-28-47.png</image>
+      <image>https://raw.githubusercontent.com/sergiotarxz/Hiperthermia/997259004e09121da0503755b2d129f418083425/Screenshot%20from%202024-11-09%2002-28-47.png</image>
       <caption>Menu to search supplies and compatible printers</caption>
     </screenshot>
     <screenshot>
-      <image>https://git.owlcode.tech/sergiotarxz/Exd/raw/commit/997259004e09121da0503755b2d129f418083425/Screenshot%20from%202024-11-09%2002-28-55.png</image>
+      <image>https://raw.githubusercontent.com/sergiotarxz/Hiperthermia/997259004e09121da0503755b2d129f418083425/Screenshot%20from%202024-11-09%2002-28-55.png</image>
       <caption>About window</caption>
     </screenshot>
   </screenshots>

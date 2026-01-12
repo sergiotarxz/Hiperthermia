@@ -246,8 +246,8 @@ sub _show_about_dialog($self) {
     $label->set_markup(<<"EOF");
 Welcome to Hiperthermia.
 
-This is a paid program but fully open source for everyone,
-have a copy of the source code at <a href="https://git.owlcode.tech/sergiotarxz/Exd">our source repo</a> under the AGPLv3 license.
+This is a free program and fully open source for everyone,
+have a copy of the source code at <a href="https://github.com/sergiotarxz/Hiperthermia">our source repo</a> under the AGPLv3 license.
 
 NO WARRANTY TO THE EXTENT ALLOWED BY LAW, but fell free to drop
 \@sergiotarxz a message if you find bugs, issues or need support
@@ -256,9 +256,8 @@ to use this program.
 Our amazing contributors:
 
 Sergiotarxz (Developer):
-    <a href="https://git.owlcode.tech/sergiotarxz">Gitea</a>
+    <a href="https://github.com/sergiotarxz">Github</a>
     \@sergiotarxz in Telegram.
-    \@sergiotarxz\@owlcode.tech in XMPP.
 (Open to freelance work and full time employement,
 accepts ETH, BTC and Bank transfers)
 
