@@ -14,6 +14,7 @@
   </supports>
 
   <url type="homepage">https://github.com/sergiotarxz/Hiperthermia</url>
+  <url type="vcs-browser">https://github.com/sergiotarxz/Hiperthermia</url>
   <url type="donation">https://ko-fi.com/sergiotarxz</url>
 
 <content_rating type="oars-1.1">
@@ -29,7 +30,12 @@
 
 
 <releases>
-  <release version="v2.0.0" date="2024-11-19">
+  <release version="v2.0.1" date="2026-01-12">
+    <description>
+        <p>Adding vcs-browser.</p>
+    </description>
+  </release>
+  <release version="v2.0.0" date="2026-01-12">
     <description>
         <p>GNOME 49 Runtime, stating it is free everywhere.</p>
     </description>
